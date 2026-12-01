@@ -164,6 +164,7 @@ export default function AppLayout() {
           straight back to the Home tab. Hide only the button instead. */}
       <Tabs.Screen name="chat" options={HIDDEN_TAB} />
       <Tabs.Screen name="settings" options={HIDDEN_TAB} />
+      <Tabs.Screen name="change-password" options={HIDDEN_TAB} />
       <Tabs.Screen name="shout/[id]" options={HIDDEN_TAB} />
       <Tabs.Screen name="shout-detail" options={HIDDEN_TAB} />
       <Tabs.Screen name="profile-edit" options={HIDDEN_TAB} />

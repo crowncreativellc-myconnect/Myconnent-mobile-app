@@ -285,15 +285,6 @@ export function useAuth() {
     [setLoading],
   );
 
-  // Signed-in users (including passwordless accounts) set a password directly.
-  const updatePassword = useCallback(
-    async (newPassword: string): Promise<ApiResult<null>> => {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
-      return error ? { data: null, error: { message: error.message } } : { data: null, error: null };
-    },
-    [],
-  );
-
   return {
     session,
     profile,
@@ -308,7 +299,6 @@ export function useAuth() {
     deleteAccount,
     sendPasswordResetCode,
     resetPasswordWithCode,
-    updatePassword,
     refreshProfile: () => session?.user?.id ? fetchProfile(session.user.id) : Promise.resolve({ data: null, error: { message: 'No session' } }),
   };
 }
