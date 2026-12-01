@@ -50,3 +50,6 @@ GoogleService-Info.plist
 # Build artifacts
 build/
 *.tgz
+
+# Supabase CLI local state (project ref, pooler URL, versions)
+supabase/.temp/
