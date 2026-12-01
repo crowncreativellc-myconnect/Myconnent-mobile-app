@@ -339,7 +339,8 @@ export default function SettingsScreen() {
             <SettingRow colors={colors} label="Edit Profile" onPress={() => router.push('/(app)/profile-edit')} />
             <SettingRow colors={colors} label="Change Email" onPress={handleChangeEmail} />
             <SettingRow colors={colors} label="Set / Change Password" onPress={() => router.push('/(app)/change-password')} />
-            <SettingRow colors={colors} label="Subscription" value={profile?.is_premium ? 'Premium' : 'Free'} onPress={() => {}} />
+            {/* Read-only during beta: paid plans aren't available yet (no onPress → not tappable). */}
+            <SettingRow colors={colors} label="Subscription" value={profile?.is_premium ? 'Premium' : 'Free (beta)'} />
           </Card>
         </View>
 
