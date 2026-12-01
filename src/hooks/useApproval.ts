@@ -28,7 +28,8 @@ interface ProfileRow {
   headline: string | null;
   avatar_url: string | null;
   trust_tier: string;
-  trust_score: number;
+  /** null when their privacy setting hides it from you */
+  trust_score: number | null;
 }
 
 function rowToApproval(row: ApprovalRow): ConnectionApproval {

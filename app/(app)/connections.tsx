@@ -19,7 +19,7 @@ import { EmptyState } from '../../src/components/EmptyState';
 import { formatSkillTag, formatCompletionRate, useReduceMotion } from '../../src/utils';
 import { useTheme } from '../../src/hooks/useTheme';
 import { useConnections } from '../../src/hooks/useConnections';
-import { useVisibleTrustScores } from '../../src/hooks/useVisibleTrustScores';
+import { useTrustScores } from '../../src/hooks/useVisibleTrustScores';
 import { LoadingSpinner } from '../../src/components/LoadingSpinner';
 import type { UserProfile } from '../../src/types';
 
@@ -27,10 +27,11 @@ interface AnimatedConnectionCardProps {
   profile: UserProfile;
   onPress: (profile: UserProfile) => void;
   index: number;
-  showScore: boolean;
+  /** null when hidden by their privacy setting */
+  score: number | null;
 }
 
-function AnimatedConnectionCard({ profile, onPress, index, showScore }: AnimatedConnectionCardProps) {
+function AnimatedConnectionCard({ profile, onPress, index, score }: AnimatedConnectionCardProps) {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(16)).current;
   const reduceMotion = useReduceMotion();
@@ -91,8 +92,8 @@ function AnimatedConnectionCard({ profile, onPress, index, showScore }: Animated
             <Text style={{ color: colors.textMuted, fontSize: 12 }}>{profile.location}</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            {showScore && (
-              <Text style={{ color: colors.accentText, fontSize: 12, fontFamily: 'Inter-SemiBold' }}>⬡ {profile.trust_score}</Text>
+            {score != null && (
+              <Text style={{ color: colors.accentText, fontSize: 12, fontFamily: 'Inter-SemiBold' }}>⬡ {score}</Text>
             )}
             <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
               {formatCompletionRate(profile.completion_rate)}
@@ -137,7 +138,7 @@ export default function ConnectionsScreen() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
   const { connections, isLoading, error, refresh } = useConnections();
-  const canSeeScore = useVisibleTrustScores(connections.map((c) => c.id));
+  const scoreOf = useTrustScores(connections.map((c) => c.id));
 
   const filters: FilterType[] = ['all', 'trusted', 'founding'];
 
@@ -261,7 +262,7 @@ export default function ConnectionsScreen() {
               <AnimatedConnectionCard
                 profile={item}
                 index={index}
-                showScore={canSeeScore(item.id)}
+                score={scoreOf(item.id)}
                 onPress={(p) =>
                   router.push({ pathname: '/(app)/connection-detail', params: { id: p.id } })
                 }

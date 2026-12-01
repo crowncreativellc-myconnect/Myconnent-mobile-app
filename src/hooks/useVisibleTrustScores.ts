@@ -2,38 +2,40 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSession } from './useSession';
 
-// Demo/stub profiles (ids like "c1") aren't real users: nothing to protect.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Which of these users' trust scores the signed-in user may see, per each
- * owner's "Who can see my trust score" setting (checked server-side by
- * visible_trust_score_ids). Until the answer arrives every other user's
- * score is treated as hidden, so nothing private flashes on screen.
+ * Trust scores the signed-in user is allowed to see, per each owner's
+ * "Who can see my trust score" setting. Other people's scores are NOT
+ * readable from the profiles table; this fetches them through
+ * get_visible_trust_scores, which applies the setting in the database.
  *
- *   const canSee = useVisibleTrustScores([author.id]);
- *   canSee(author.id) ? author.trust_score : null
+ *   const scoreOf = useTrustScores([author.id]);
+ *   const score = scoreOf(author.id); // number, or null if hidden / loading
+ *
+ * Your own score comes from your profile and is always returned.
  */
-export function useVisibleTrustScores(ids: (string | null | undefined)[]): (id: string | null | undefined) => boolean {
-  const { userId } = useSession();
+export function useTrustScores(ids: (string | null | undefined)[]): (id: string | null | undefined) => number | null {
+  const { userId, profile } = useSession();
   const key = useMemo(
     () => Array.from(new Set(ids.filter((id): id is string => !!id && id !== userId && UUID_RE.test(id)))).sort().join(','),
     [ids, userId],
   );
-  const [visible, setVisible] = useState<{ key: string; ids: Set<string> }>({ key: '', ids: new Set() });
+  const [scores, setScores] = useState<{ key: string; byId: Map<string, number> }>({ key: '', byId: new Map() });
 
   useEffect(() => {
     if (!key) return;
     let cancelled = false;
     (async () => {
-      const { data, error } = await supabase.rpc('visible_trust_score_ids', { ids: key.split(',') });
+      const { data, error } = await supabase.rpc('get_visible_trust_scores', { ids: key.split(',') });
       if (cancelled) return;
       if (error) {
-        console.warn('[useVisibleTrustScores]', error.message);
-        setVisible({ key, ids: new Set() });
+        console.warn('[useTrustScores]', error.message);
+        setScores({ key, byId: new Map() });
         return;
       }
-      setVisible({ key, ids: new Set((data as string[] | null) ?? []) });
+      const rows = (data as { id: string; trust_score: number }[] | null) ?? [];
+      setScores({ key, byId: new Map(rows.map((r) => [r.id, r.trust_score])) });
     })();
     return () => {
       cancelled = true;
@@ -41,8 +43,9 @@ export function useVisibleTrustScores(ids: (string | null | undefined)[]): (id: 
   }, [key]);
 
   return (id) => {
-    if (!id) return false;
-    if (id === userId || !UUID_RE.test(id)) return true;
-    return visible.key === key && visible.ids.has(id);
+    if (!id) return null;
+    if (id === userId) return profile?.trust_score ?? null;
+    if (scores.key !== key) return null;
+    return scores.byId.get(id) ?? null;
   };
 }

@@ -16,7 +16,7 @@ import { LoadingSpinner } from '../../src/components/LoadingSpinner';
 import { db, PUBLIC_PROFILE_COLUMNS } from '../../src/lib/supabase';
 import { useSession } from '../../src/hooks/useSession';
 import { useTheme } from '../../src/hooks/useTheme';
-import { useVisibleTrustScores } from '../../src/hooks/useVisibleTrustScores';
+import { useTrustScores } from '../../src/hooks/useVisibleTrustScores';
 import {
   formatSkillTag,
   formatCompletionRate,
@@ -33,7 +33,7 @@ export default function ConnectionDetailScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(!!id);
   const [error, setError] = useState<string | null>(null);
-  const canSeeScore = useVisibleTrustScores([profile?.id]);
+  const scoreOf = useTrustScores([profile?.id]);
 
   useEffect(() => {
     if (!id) return;
@@ -120,7 +120,7 @@ export default function ConnectionDetailScreen() {
         ? `${profile.response_time_median_hours.toFixed(1)}h`
         : '—',
     },
-    { label: 'Trust Score', value: canSeeScore(profile.id) ? `${profile.trust_score}/100` : 'Private' },
+    { label: 'Trust Score', value: scoreOf(profile.id) != null ? `${scoreOf(profile.id)}/100` : 'Private' },
   ];
 
   return (
@@ -161,7 +161,7 @@ export default function ConnectionDetailScreen() {
               )}
 
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16 }}>
-                <TrustBadge tier={profile.trust_tier} score={profile.trust_score} showScore={canSeeScore(profile.id)} />
+                <TrustBadge tier={profile.trust_tier} score={scoreOf(profile.id) ?? 0} showScore={scoreOf(profile.id) != null} />
                 <KonnectPointsBadge points={profile.konnect_points} size="sm" />
               </View>
 

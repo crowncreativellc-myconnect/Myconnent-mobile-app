@@ -10,7 +10,6 @@ import {
 import { Avatar } from './Avatar';
 import { Button } from './Button';
 import { TrustBadge, TrustScoreBar } from './TrustBadge';
-import { useVisibleTrustScores } from '../hooks/useVisibleTrustScores';
 import type { ContactCard } from '../types';
 
 interface ContactCardModalProps {
@@ -39,8 +38,8 @@ export function ContactCardModal({
   onClose,
 }: ContactCardModalProps) {
   const slideAnim = useRef(new Animated.Value(500)).current;
-  const canSeeScore = useVisibleTrustScores([contactCard.user_id]);
-  const showScore = canSeeScore(contactCard.user_id);
+  // get_contact_cards returns null when their setting hides the score from you.
+  const showScore = contactCard.trust_score != null;
 
   useEffect(() => {
     if (visible) {
@@ -90,7 +89,7 @@ export function ContactCardModal({
                     {contactCard.full_name}
                   </Text>
                   <View className="mt-2">
-                    <TrustBadge tier={contactCard.trust_tier} score={contactCard.trust_score} showScore={showScore} />
+                    <TrustBadge tier={contactCard.trust_tier} score={contactCard.trust_score ?? 0} showScore={showScore} />
                   </View>
                   <Text className="text-text-secondary text-sm mt-2 text-center">
                     {contactCard.headline}
@@ -100,7 +99,7 @@ export function ContactCardModal({
                 {/* Trust score bar */}
                 {showScore && (
                   <TrustScoreBar
-                    score={contactCard.trust_score}
+                    score={contactCard.trust_score ?? 0}
                     tier={contactCard.trust_tier}
                     className="mb-5"
                   />

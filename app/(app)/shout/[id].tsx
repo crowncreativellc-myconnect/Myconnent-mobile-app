@@ -15,7 +15,7 @@ import { Button } from '../../../src/components/Button';
 import { LoadingSpinner } from '../../../src/components/LoadingSpinner';
 import { db, PUBLIC_PROFILE_COLUMNS } from '../../../src/lib/supabase';
 import { useSession } from '../../../src/hooks/useSession';
-import { useVisibleTrustScores } from '../../../src/hooks/useVisibleTrustScores';
+import { useTrustScores } from '../../../src/hooks/useVisibleTrustScores';
 import { useShoutStore } from '../../../src/store/shoutStore';
 import {
   formatRelativeTime,
@@ -58,7 +58,7 @@ export default function ShoutDetailScreen() {
   const [isLoading, setIsLoading] = useState(selectedShout?.id !== id);
   const [isAccepting, setIsAccepting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canSeeScore = useVisibleTrustScores([shout?.author?.id, ...matchedUsers.map((u) => u.id)]);
+  const scoreOf = useTrustScores([shout?.author?.id, ...matchedUsers.map((u) => u.id)]);
 
   // ─── Fetch Shout ─────────────────────────────────────────────────────────────
   const fetchShout = useCallback(async () => {
@@ -196,7 +196,7 @@ export default function ShoutDetailScreen() {
                     {author?.full_name ?? 'Anonymous'}
                   </Text>
                   {author?.trust_tier && (
-                    <TrustBadge tier={author.trust_tier} score={author.trust_score} showScore={canSeeScore(author.id)} size="sm" />
+                    <TrustBadge tier={author.trust_tier} score={scoreOf(author.id) ?? 0} showScore={scoreOf(author.id) != null} size="sm" />
                   )}
                 </View>
                 <Text className="text-text-muted text-xs">{author?.headline ?? 'Professional'}</Text>
@@ -306,11 +306,11 @@ export default function ShoutDetailScreen() {
                           {user.headline ?? 'Professional'}
                         </Text>
                       </View>
-                      {canSeeScore(user.id) && (
+                      {scoreOf(user.id) != null && (
                         <View className="items-end">
                           <Text className="text-text-muted text-xs">Score</Text>
                           <Text className="text-text-primary font-bold text-sm">
-                            {user.trust_score}
+                            {scoreOf(user.id)}
                           </Text>
                         </View>
                       )}

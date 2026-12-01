@@ -451,7 +451,7 @@ export function useShouts() {
 
         const { data: profiles, error: profErr } = await db
           .profiles()
-          .select('id, full_name, trust_tier, trust_score, avatar_url, skill_tags')
+          .select('id, full_name, trust_tier, avatar_url, skill_tags')
           .in('id', matchedIds);
 
         if (profErr) throw profErr;

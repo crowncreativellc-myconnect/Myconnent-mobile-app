@@ -201,7 +201,6 @@ export default function ProfileEditScreen() {
         avatar_url: updated.avatar_url,
         skill_tags: updated.skill_tags,
         trust_tier: updated.trust_tier,
-        trust_score: updated.trust_score,
       });
 
       Alert.alert('Saved', 'Your profile has been updated.', [

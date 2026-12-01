@@ -2,7 +2,7 @@ import { View, Text } from 'react-native';
 import { Avatar } from './Avatar';
 import { TrustBadge } from './TrustBadge';
 import { useTheme } from '../hooks/useTheme';
-import { useVisibleTrustScores } from '../hooks/useVisibleTrustScores';
+import { useTrustScores } from '../hooks/useVisibleTrustScores';
 import type { SecondDegreeMatch } from '../types';
 
 interface TrustPathCardProps {
@@ -20,7 +20,7 @@ export function TrustPathCard({ match }: TrustPathCardProps) {
   const degreeLabel = ordinal(degree ?? 2);
   const isGhostBridge = !!ghost_bridge_count && ghost_bridge_count > 0;
   const { colors } = useTheme();
-  const canSeeScore = useVisibleTrustScores([recommended_user.id]);
+  const scoreOf = useTrustScores([recommended_user.id]);
   const accent = { color: colors.accentText };
   const line = { backgroundColor: colors.accentBorder };
 
@@ -124,8 +124,8 @@ export function TrustPathCard({ match }: TrustPathCardProps) {
             <Text className="text-text-secondary font-medium">{recommended_user.full_name}</Text>
           </>
         ) : null}
-        {recommended_user.trust_score != null && canSeeScore(recommended_user.id) && (
-          <Text> · Trust score {recommended_user.trust_score}/100</Text>
+        {scoreOf(recommended_user.id) != null && (
+          <Text> · Trust score {scoreOf(recommended_user.id)}/100</Text>
         )}
       </Text>
     </View>

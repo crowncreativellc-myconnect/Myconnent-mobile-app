@@ -34,11 +34,9 @@ interface ParticipantInfo {
 interface ProfileRow {
   id: string;
   full_name: string;
-  email: string;
   headline: string | null;
   avatar_url: string | null;
   trust_tier: string;
-  trust_score: number;
 }
 
 // Stub shout for dev/preview
@@ -166,7 +164,7 @@ export default function ShoutDetailScreen() {
         const participantIds = [loadedShout.author_id, ...loadedShout.matched_user_ids];
         const { data: profilesData } = await supabase
           .from('profiles')
-          .select('id, full_name, headline, avatar_url, trust_tier, trust_score')
+          .select('id, full_name, headline, avatar_url, trust_tier')
           .in('id', participantIds);
 
         if (!cancelled && profilesData) {

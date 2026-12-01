@@ -189,7 +189,7 @@ export default function ProfileScreen() {
             <CardHeader>
               <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold', fontSize: 16 }}>Trust & Reputation</Text>
             </CardHeader>
-            <TrustScoreBar score={profile.trust_score} tier={profile.trust_tier} />
+            <TrustScoreBar score={profile.trust_score ?? 0} tier={profile.trust_tier} />
             <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 12, lineHeight: 18 }}>
               Your score is calculated from completion rate, review quality, response time, peer vouching, and recent activity.
             </Text>

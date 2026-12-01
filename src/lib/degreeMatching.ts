@@ -44,7 +44,9 @@ export function buildTrustPath(hops: TrustPathHop[]): string {
   const segments = hops.map((hop, idx) => {
     const isLast = idx === hops.length - 1;
     if (isLast) {
-      return `${hop.full_name} (${hop.trust_tier}, ${hop.trust_score} score)`;
+      return hop.trust_score != null
+        ? `${hop.full_name} (${hop.trust_tier}, ${hop.trust_score} score)`
+        : `${hop.full_name} (${hop.trust_tier})`;
     }
     return `${hop.full_name} (${hop.trust_tier})`;
   });
@@ -81,7 +83,7 @@ export function getTrustPathWeight(path: TrustPathHop[]): number {
   // Bridge contacts are all hops EXCEPT the terminal match
   for (let i = 0; i < path.length - 1; i++) {
     const bridge = path[i];
-    weight *= bridge.trust_score / 100;
+    weight *= (bridge.trust_score ?? 0) / 100;
   }
 
   return weight;

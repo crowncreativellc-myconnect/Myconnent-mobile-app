@@ -30,12 +30,19 @@ interface ParseRequest {
 
 type SubscriptionTier = 'free' | 'premium' | 'corporate';
 
+/** Just what we need from a caller-scoped Supabase client. */
+interface RpcClient {
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+}
+
 /**
  * Resolves the caller from their JWT and reads their plan from the database.
  * The anon key is itself a valid JWT, so getUser() (not just "a JWT was
  * sent") is what proves a real signed-in user.
  */
-async function resolveCaller(req: Request): Promise<{ userId: string; tier: SubscriptionTier } | null> {
+async function resolveCaller(
+  req: Request,
+): Promise<{ userId: string; tier: SubscriptionTier; userClient: RpcClient } | null> {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -56,14 +63,15 @@ async function resolveCaller(req: Request): Promise<{ userId: string; tier: Subs
     .eq('id', data.user.id)
     .single();
 
-  return { userId: data.user.id, tier: profile?.is_premium ? 'premium' : 'free' };
+  return { userId: data.user.id, tier: profile?.is_premium ? 'premium' : 'free', userClient: userClient as unknown as RpcClient };
 }
 
 interface TrustPathHop {
   user_id: string;
   full_name: string;
   trust_tier: 'Member' | 'Connector' | 'Trusted' | 'Founding';
-  trust_score: number;
+  /** null when the caller isn't allowed to see it */
+  trust_score: number | null;
   avatar_url: string | null;
   degree: MatchDegree;
 }
@@ -100,6 +108,30 @@ function getMaxDegreeForUser(tier: SubscriptionTier): MatchDegree {
   if (tier === 'corporate' && FEATURE_FLAGS.DEGREE_5_6_MATCHING) return 6;
   if ((tier === 'corporate' || tier === 'premium') && FEATURE_FLAGS.DEGREE_3_4_MATCHING) return 4;
   return 2;
+}
+
+/**
+ * Matching runs with the service role and sees every score. Before anything
+ * goes back to the caller, blank out the trust scores of people whose
+ * "Who can see my trust score" setting hides them from this caller
+ * (visible_trust_score_ids runs as the caller). Fails closed: if the check
+ * errors, every score except the caller's own is removed.
+ */
+async function maskHiddenTrustScores(
+  userClient: RpcClient,
+  matches: MatchPreview[],
+): Promise<MatchPreview[]> {
+  const ids = [...new Set(matches.flatMap((m) => m.trust_path.map((h) => h.user_id)).filter(Boolean))];
+  let visible = new Set<string>();
+  if (ids.length > 0) {
+    const { data, error } = await userClient.rpc('visible_trust_score_ids', { ids });
+    if (error) console.error('[parse-shout] visible_trust_score_ids failed:', error.message);
+    else visible = new Set((data as string[] | null) ?? []);
+  }
+  return matches.map((m) => ({
+    ...m,
+    trust_path: m.trust_path.map((h) => ({ ...h, trust_score: visible.has(h.user_id) ? h.trust_score : null })),
+  }));
 }
 
 serve(async (req: Request) => {
@@ -217,7 +249,7 @@ Always write draft_text in clear professional English regardless of input slang.
     try {
       const matches = await findMatchesForShout(caller.userId, parsed.skill_tags, caller.tier);
       if (matches.length > 0) {
-        parsed.matches = matches;
+        parsed.matches = await maskHiddenTrustScores(caller.userClient, matches);
       }
     } catch (matchErr) {
       console.error('[parse-shout] match phase failed:', matchErr);

@@ -11,4 +11,4 @@ export { useChat } from './useChat';
 export { useCircle, inviteLinkBase, inviteLinkFor, personalInviteLink, markCircleOnboarded } from './useCircle';
 export { useFinishOnboarding } from './useFinishOnboarding';
 export { usePrivacySettings } from './usePrivacySettings';
-export { useVisibleTrustScores } from './useVisibleTrustScores';
+export { useTrustScores } from './useVisibleTrustScores';

@@ -19,7 +19,7 @@ import { useShouts } from '../../src/hooks/useShouts';
 import { useModeration } from '../../src/hooks/useModeration';
 import { formatSkillTag, URGENCY_LABELS, URGENCY_COLORS, useReduceMotion } from '../../src/utils';
 import { useTheme } from '../../src/hooks/useTheme';
-import { useVisibleTrustScores } from '../../src/hooks/useVisibleTrustScores';
+import { useTrustScores } from '../../src/hooks/useVisibleTrustScores';
 import { ShoutIcon } from '../../src/components/ShoutIcon';
 import { formatDegreeLabel } from '../../src/lib/degreeMatching';
 import { db, PUBLIC_PROFILE_COLUMNS } from '../../src/lib/supabase';
@@ -178,7 +178,7 @@ export default function ShoutScreen() {
   const [matchProfiles, setMatchProfiles] = useState<
     Array<{ match: DegreeExpansionResult; profile: UserProfile }>
   >([]);
-  const canSeeScore = useVisibleTrustScores(matchProfiles.map((m) => m.profile.id));
+  const scoreOf = useTrustScores(matchProfiles.map((m) => m.profile.id));
 
   // AI confidence pulse animation
   const confidencePulse = useRef(new Animated.Value(1)).current;
@@ -597,7 +597,7 @@ export default function ShoutScreen() {
                           </View>
                           <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
                             {formatDegreeLabel(match.degree)}
-                            {canSeeScore(p.id) ? ` · Trust ${p.trust_score}` : ''}
+                            {scoreOf(p.id) != null ? ` · Trust ${scoreOf(p.id)}` : ''}
                           </Text>
                         </View>
                       </View>
