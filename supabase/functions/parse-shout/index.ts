@@ -230,7 +230,7 @@ async function findMatchesForShout(
   const maxDegree = getMaxDegreeForUser(subscriptionTier);
 
   // ── Phase A: degree-1 walk ─────────────────────────────────────────────────
-  const degree1Candidates = await walkAndScore(supa, authorId, skillTags, 1);
+  const degree1Candidates = await allowedRecipients(supa, await walkAndScore(supa, authorId, skillTags, 1));
   if (degree1Candidates.length === 0 && maxDegree === 1) return [];
 
   const topDegree1Score = degree1Candidates[0]?.final_score ?? 0;
@@ -241,7 +241,7 @@ async function findMatchesForShout(
   }
 
   // ── Phase B: expand to degree 2 ────────────────────────────────────────────
-  const degree2Candidates = await walkAndScore(supa, authorId, skillTags, 2);
+  const degree2Candidates = await allowedRecipients(supa, await walkAndScore(supa, authorId, skillTags, 2));
 
   // ── Phase C: expand beyond 2 only if flagged on ────────────────────────────
   // When DEGREE_3_4_MATCHING is false we NEVER issue the deeper walk — the
@@ -249,11 +249,11 @@ async function findMatchesForShout(
   // recursion stops at depth 2 regardless of candidate quality.
   let deeperCandidates: MatchPreview[] = [];
   if (maxDegree >= 3) {
-    deeperCandidates = await walkAndScore(supa, authorId, skillTags, maxDegree);
+    deeperCandidates = await allowedRecipients(supa, await walkAndScore(supa, authorId, skillTags, maxDegree));
   }
 
   // ── Phase D: ghost-bridge candidates via shared hashed contacts ────────────
-  const ghostCandidates = await ghostBridgedMatches(supa, authorId, skillTags);
+  const ghostCandidates = await allowedRecipients(supa, await ghostBridgedMatches(supa, authorId, skillTags));
 
   // Merge, dedupe by matched_user_id (keep best score), rank
   const byId = new Map<string, MatchPreview>();
@@ -272,6 +272,45 @@ async function findMatchesForShout(
   return Array.from(byId.values())
     .sort((a, b) => b.final_score - a.final_score)
     .slice(0, 3);
+}
+
+// Settings → Privacy & Trust → "Who can shout-out to me". Drops candidates
+// whose setting doesn't allow this author. Mirrors public.can_shout_to() in
+// supabase/migrations/20261123_privacy_settings.sql, which also strips them
+// from shouts.matched_user_ids on insert, so this is the first of two checks.
+async function allowedRecipients(
+  supa: ReturnType<typeof createClient>,
+  candidates: MatchPreview[],
+): Promise<MatchPreview[]> {
+  if (candidates.length === 0) return candidates;
+  const ids = Array.from(new Set(candidates.map((c) => c.matched_user_id)));
+  const { data, error } = await supa
+    .from('profiles')
+    .select('id, shout_permission, contact_discovery')
+    .in('id', ids);
+  if (error || !data) {
+    // Fail closed: never shout at someone whose settings we couldn't read.
+    console.error('[allowedRecipients] privacy lookup failed:', error);
+    return [];
+  }
+  type Privacy = { id: string; shout_permission: string; contact_discovery: boolean };
+  const byId = new Map((data as Privacy[]).map((p) => [p.id, p]));
+  return candidates.filter((c) => {
+    const p = byId.get(c.matched_user_id);
+    if (!p) return false;
+    const viaContacts = c.ghost_bridge_count != null;
+    if (viaContacts && !p.contact_discovery) return false;
+    switch (p.shout_permission) {
+      case 'anyone':
+        return true;
+      case 'network':
+        return viaContacts || c.degree <= 2;
+      case 'circle':
+        return !viaContacts && c.degree === 1;
+      default: // 'nobody'
+        return false;
+    }
+  });
 }
 
 // Finds users who share hashed contacts with the author and treats them as

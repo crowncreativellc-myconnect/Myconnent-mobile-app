@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { View, Text, Animated } from 'react-native';
 import { Button } from './Button';
 import { useReduceMotion } from '../utils';

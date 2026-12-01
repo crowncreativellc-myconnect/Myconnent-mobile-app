@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -22,6 +22,7 @@ import type {
   ContactCard,
   TrustTier,
 } from '../../src/types';
+import { TextLink } from '../../src/components/TextLink';
 
 interface ParticipantInfo {
   id: string;
@@ -261,10 +262,8 @@ export default function ShoutDetailScreen() {
     <SafeAreaView className="flex-1 bg-surface" edges={['top']}>
       {/* Header */}
       <View className="flex-row items-center px-5 py-4 border-b border-surface-border">
-        <TouchableOpacity onPress={() => router.back()} className="mr-3">
-          <Text className="text-brand-primary text-base">← Back</Text>
-        </TouchableOpacity>
-        <Text className="text-text-primary font-bold text-lg flex-1">Connection Detail</Text>
+        <View className="mr-3"><TextLink label="← Back" accessibilityLabel="Back" align="left" onPress={() => router.back()} /></View>
+        <Text className="text-text-primary font-heading text-lg flex-1">Connection Detail</Text>
       </View>
 
       <ScrollView

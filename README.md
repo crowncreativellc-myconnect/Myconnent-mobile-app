@@ -136,63 +136,6 @@ myconnect/
 
 ---
 
-## Facebook Setup
-
-MyConnect uses Facebook Login to let users authenticate and import trusted friends into their Circle of Trust.
-
-### 1. Create a Facebook App
-
-1. Go to [developers.facebook.com](https://developers.facebook.com) → **My Apps** → **Create App**
-2. Choose **Consumer** type → name it **MyConnect**
-3. Add the **Facebook Login** product from the dashboard
-4. Under **Facebook Login → Settings**, add these OAuth redirect URIs:
-   - `https://YOUR_PROJECT.supabase.co/auth/v1/callback`
-   - `myconnect://` (for deep linking back into the app)
-
-### 2. Get your credentials
-
-From your Facebook App dashboard:
-- **App ID** → goes into `EXPO_PUBLIC_FACEBOOK_APP_ID` in `.env` and `app.json`
-- **App Secret** → goes into `FACEBOOK_APP_SECRET` in `.env` (server-side only)
-- **Client Token** (Settings → Advanced → Client Token) → goes into `EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN`
-
-### 3. Enable Facebook in Supabase
-
-1. Supabase Dashboard → **Authentication → Providers → Facebook**
-2. Toggle **Enable**, paste your **App ID** and **App Secret**
-3. Copy the **Callback URL** shown and add it to your Facebook App's OAuth redirect URIs
-
-### 4. Configure app.json
-
-Replace the placeholder values in `app.json`:
-
-```json
-["react-native-fbsdk-next", {
-  "appID": "YOUR_FACEBOOK_APP_ID",
-  "clientToken": "YOUR_FACEBOOK_CLIENT_TOKEN",
-  "scheme": "fbYOUR_FACEBOOK_APP_ID"
-}]
-```
-
-### 5. Required Facebook Permissions
-
-MyConnect requests these permissions on login:
-| Permission | Purpose |
-|-----------|---------|
-| `public_profile` | Name, profile photo for identity |
-| `email` | Account creation and auth |
-| `user_friends` | Find which friends are on MyConnect |
-
-> **Note:** `user_friends` only returns friends who have also granted the same permission to MyConnect. This is a Facebook platform restriction — it cannot be worked around.
-
-### 6. Facebook App Review (before public launch)
-
-The `user_friends` permission requires **Facebook App Review** before you can use it with accounts other than test users. Submit for review at developers.facebook.com → App Review → Permissions and Features, requesting `user_friends`.
-
-During development, add test users at **Roles → Test Users**.
-
----
-
 ## Stripe Integration
 
 MyKonnect uses **Stripe Connect (Express)** to handle in-chat payments between clients and providers. The platform takes an **8% application fee**, the provider receives 92%, and points/reviews are awarded only after the payment succeeds.
@@ -441,8 +384,7 @@ Composite of 5 weighted signals:
 | Feature | Status | Notes |
 |---------|--------|-------|
 | Email/password auth | ✅ Scaffolded | Supabase Auth |
-| **Facebook login** | ✅ Scaffolded | react-native-fbsdk-next + Supabase OAuth |
-| **Facebook friend import** | ✅ Scaffolded | Cross-references friends via `facebook_id` |
+| **Contact import** | ✅ Built | Hashed on device; bridges 2nd-degree matches |
 | **Invite non-users** | ✅ Scaffolded | SMS + share-sheet with deep link |
 | **Referral attribution** | ✅ DB trigger | Auto-credits +30 pts when invited friend joins |
 | Circle of Trust feed | ✅ Scaffolded | Live data via `useShouts` |
@@ -458,3 +400,38 @@ Composite of 5 weighted signals:
 ---
 
 *MyConnect — Confidential — 2025*
+
+---
+
+## Circle of Trust onboarding (email codes + invites)
+
+First-run flow: Welcome → Sign up (email code) → Meet your Circle → Pick your people → Send invites → Home.
+
+### One-time setup
+
+1. **Database** — apply `supabase/migrations/20261118_circle_invites.sql` (`supabase db push`).
+2. **Email codes** — in Supabase → Authentication → Email Templates, make both **Magic Link** and
+   **Confirm signup** send the code instead of (or as well as) a link:
+   ```html
+   <h2>Your MyKonnect code</h2>
+   <p>Enter this code in the app: <strong>{{ .Token }}</strong></p>
+   ```
+   The built-in Supabase mailer is heavily rate-limited; set up custom SMTP before launch.
+3. **Invite emails** — create a [Resend](https://resend.com) API key, then:
+   ```bash
+   supabase secrets set RESEND_API_KEY=re_...
+   # once you have a verified domain:
+   supabase secrets set INVITE_FROM_EMAIL="MyKonnect <invites@yourdomain.com>"
+   supabase secrets set INVITE_LINK_BASE="https://yourdomain.com/invite"
+   supabase functions deploy circle-invites
+   ```
+   Without `INVITE_FROM_EMAIL`, Resend's sandbox sender only delivers to the email address on your
+   Resend account. Without `INVITE_LINK_BASE`, links use the app's own scheme
+   (`exp://<lan-ip>:8081/--/invite/<token>` in Expo Go, `myconnect://invite/<token>` in builds).
+
+### Rules
+- Nobody is emailed except from the `circle-invites` edge function, which only runs on **Send** / **Nudge**.
+- Nudges: pending invites only, once per 24h per person (counted from the invite or last nudge),
+  max 3. Enforced in SQL (`claim_circle_nudge`) and mirrored in `src/lib/circleInvites.ts`.
+- When an invitee signs up, `handle_new_user()` marks their invite **joined** (by link token, and
+  any other pending invites to the same email) and connects them to the inviter(s).

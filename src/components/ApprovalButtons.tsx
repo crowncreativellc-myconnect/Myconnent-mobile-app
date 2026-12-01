@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, Animated } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { View, Text, Animated } from 'react-native';
+import { Button } from './Button';
 import type { ConnectionApproval } from '../types';
 
 interface ApprovalButtonsProps {
@@ -45,13 +46,7 @@ export function ApprovalButtons({
           Connection approved — contact cards exchanged
         </Text>
         {onSaveContacts && (
-          <TouchableOpacity
-            onPress={onSaveContacts}
-            className="mt-3 bg-konnect-gold/20 border border-konnect-gold/40 rounded-xl py-2.5 items-center"
-            activeOpacity={0.8}
-          >
-            <Text className="text-konnect-gold font-semibold text-sm">Save to Phone Contacts</Text>
-          </TouchableOpacity>
+          <Button label="Save to Phone Contacts" variant="secondary" onPress={onSaveContacts} className="mt-3" />
         )}
       </View>
     );
@@ -73,22 +68,12 @@ export function ApprovalButtons({
 
   return (
     <View className="flex-row gap-x-3 mb-4">
-      <TouchableOpacity
-        onPress={onApprove}
-        className="flex-1 bg-brand-accent rounded-2xl py-3.5 items-center flex-row justify-center gap-x-2"
-        activeOpacity={0.85}
-      >
-        <Text className="text-white text-base font-bold">✓  Approve</Text>
-      </TouchableOpacity>
+      <View style={{ flex: 1 }}>
+        <Button label="✓  Approve" onPress={onApprove} />
+      </View>
 
       {onDecline && (
-        <TouchableOpacity
-          onPress={onDecline}
-          className="bg-surface-elevated border border-surface-border rounded-2xl px-5 py-3.5 items-center"
-          activeOpacity={0.8}
-        >
-          <Text className="text-text-secondary text-base font-medium">Decline</Text>
-        </TouchableOpacity>
+        <Button label="Decline" variant="secondary" onPress={onDecline} fullWidth={false} />
       )}
     </View>
   );

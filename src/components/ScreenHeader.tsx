@@ -39,10 +39,10 @@ export function ScreenHeader({
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 16 }}
             style={{ marginRight: 12 }}
           >
-            <Text style={{ color: '#4F6EF7', fontSize: 20 }}>‹</Text>
+            <Text style={{ color: colors.link, fontSize: 20 }}>‹</Text>
           </TouchableOpacity>
         )}
-        <Text style={{ color: colors.textPrimary, fontSize: 20, fontFamily: 'Inter-Bold' }}>{title}</Text>
+        <Text style={{ color: colors.textPrimary, fontSize: 20, fontFamily: 'SpaceGrotesk-Bold' }}>{title}</Text>
         {titleIcon && <View style={{ marginLeft: 8 }}>{titleIcon}</View>}
       </View>
       {rightElement && <View>{rightElement}</View>}

@@ -1,5 +1,5 @@
 import { Alert, Linking } from 'react-native';
-import * as Contacts from 'expo-contacts';
+import * as Contacts from 'expo-contacts/legacy';
 import { supabase } from '../lib/supabase';
 import type { ConnectionApproval, ContactCard, TrustTier } from '../types';
 

@@ -16,3 +16,5 @@ export { ChatInput } from './ChatInput';
 export { ReportModal } from './ReportModal';
 export { ShoutIcon } from './ShoutIcon';
 export { PointsIcon, CompleteJobIcon, StrongReviewIcon, ReferralIcon, FastResponseIcon, MonthlyStreakIcon } from './PointsIcons';
+export { StepProgress } from './StepProgress';
+export { TextLink } from './TextLink';

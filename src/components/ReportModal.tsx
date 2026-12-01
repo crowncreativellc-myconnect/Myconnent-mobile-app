@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useTheme } from '../hooks/useTheme';
 import type { ChatReportReason } from '../types';
+import { Button } from './Button';
 
 const REASONS: { value: ChatReportReason; label: string }[] = [
   { value: 'spam', label: 'Spam' },
@@ -90,7 +91,7 @@ export function ReportModal({ visible, onClose, onSubmit, type }: ReportModalPro
                 style={{
                   color: colors.textPrimary,
                   fontSize: 18,
-                  fontFamily: 'Inter-Bold',
+                  fontFamily: 'SpaceGrotesk-Bold',
                   marginBottom: 4,
                 }}
               >
@@ -170,28 +171,7 @@ export function ReportModal({ visible, onClose, onSubmit, type }: ReportModalPro
                 />
               )}
 
-              <TouchableOpacity
-                onPress={handleSubmit}
-                disabled={!selectedReason}
-                style={{
-                  marginTop: 20,
-                  backgroundColor: selectedReason ? '#EF4444' : colors.bgElevated,
-                  borderRadius: 12,
-                  paddingVertical: 15,
-                  alignItems: 'center',
-                  opacity: selectedReason ? 1 : 0.5,
-                }}
-              >
-                <Text
-                  style={{
-                    color: '#FFFFFF',
-                    fontSize: 16,
-                    fontFamily: 'Inter-SemiBold',
-                  }}
-                >
-                  Submit Report
-                </Text>
-              </TouchableOpacity>
+              <Button label="Submit Report" variant="danger" onPress={handleSubmit} disabled={!selectedReason} className="mt-5" />
             </View>
           </TouchableOpacity>
         </Animated.View>

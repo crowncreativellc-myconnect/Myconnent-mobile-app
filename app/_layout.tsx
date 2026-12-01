@@ -12,6 +12,7 @@ import {
   Inter_600SemiBold,
   Inter_700Bold,
 } from '@expo-google-fonts/inter';
+import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { useAuth } from '../src/hooks';
 import { useTheme } from '../src/hooks/useTheme';
 
@@ -24,18 +25,26 @@ SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   const { isInitialized } = useAuth();
   const { colors } = useTheme();
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Inter: Inter_400Regular,
     'Inter-Medium': Inter_500Medium,
     'Inter-SemiBold': Inter_600SemiBold,
     'Inter-Bold': Inter_700Bold,
+    'SpaceGrotesk-Bold': SpaceGrotesk_700Bold,
   });
 
+  const fontsReady = fontsLoaded || !!fontError;
+
   useEffect(() => {
-    if (isInitialized && fontsLoaded) {
+    if (isInitialized && fontsReady) {
       SplashScreen.hideAsync();
     }
-  }, [isInitialized, fontsLoaded]);
+  }, [isInitialized, fontsReady]);
+
+  // Don't render any screen until the custom fonts are registered. Text laid
+  // out with the fallback font isn't re-measured when Inter / Space Grotesk
+  // arrive, which clipped headings like "Your Circle of Trust".
+  if (!fontsReady) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -43,6 +52,9 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(app)" />
+        <Stack.Screen name="(onboarding)" />
+        <Stack.Screen name="accept-invite" />
+        <Stack.Screen name="invite/[token]" />
         <Stack.Screen name="+not-found" />
       </Stack>
     </GestureHandlerRootView>

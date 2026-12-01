@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { useState } from 'react';
+import { View, Text } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../src/components/Button';
 import { Input } from '../../src/components/Input';
 import { useAuth } from '../../src/hooks';
+import { TextLink } from '../../src/components/TextLink';
 
 type ScreenState = 'form' | 'sent';
 
@@ -36,13 +37,11 @@ export default function ForgotPasswordScreen() {
   return (
     <SafeAreaView className="flex-1 bg-surface">
       <View className="flex-1 px-6 pt-8">
-        <TouchableOpacity onPress={() => router.back()} className="mb-10">
-          <Text className="text-brand-primary text-base">← Back</Text>
-        </TouchableOpacity>
+        <View className="mb-10"><TextLink label="← Back" accessibilityLabel="Back" align="left" onPress={() => router.back()} /></View>
 
         {screenState === 'form' ? (
           <>
-            <Text className="text-text-primary text-2xl font-bold mb-2">
+            <Text className="text-text-primary text-2xl font-heading mb-2">
               Reset your password
             </Text>
             <Text className="text-text-secondary text-base mb-8 leading-relaxed">
@@ -77,7 +76,7 @@ export default function ForgotPasswordScreen() {
         ) : (
           <View className="flex-1 items-center justify-center">
             <Text className="text-5xl mb-6">✉️</Text>
-            <Text className="text-text-primary text-2xl font-bold mb-3 text-center">
+            <Text className="text-text-primary text-2xl font-heading mb-3 text-center">
               Check your inbox
             </Text>
             <Text className="text-text-secondary text-base text-center leading-relaxed mb-8">

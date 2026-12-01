@@ -27,7 +27,16 @@ export interface UserProfile {
   joined_at: string;
   last_active_at: string;
   subscription_tier?: SubscriptionTier;
+  // Settings → Privacy & Trust (see src/lib/privacySettings.ts)
+  trust_score_visibility?: TrustScoreVisibility;
+  shout_permission?: ShoutPermission;
+  review_visibility?: ReviewVisibility;
+  contact_discovery?: boolean;
 }
+
+export type TrustScoreVisibility = 'everyone' | 'network' | 'circle' | 'only_me';
+export type ShoutPermission = 'anyone' | 'network' | 'circle' | 'nobody';
+export type ReviewVisibility = 'everyone' | 'circle' | 'score_only' | 'only_me';
 
 // ─── Subscription ────────────────────────────────────────────────────────────
 
@@ -244,7 +253,12 @@ export type ApiResult<T> = ApiSuccess<T> | ApiError;
 
 export type RootStackParamList = {
   '(auth)/login': undefined;
-  '(auth)/register': undefined;
+  '(auth)/welcome': undefined;
+  '(auth)/sign-up': { mode?: 'signin' };
+  'accept-invite': { t?: string };
+  '(onboarding)/circle-intro': undefined;
+  '(onboarding)/pick-people': { source?: 'contacts' | 'manual' };
+  '(onboarding)/send-invites': undefined;
   '(auth)/forgot-password': undefined;
   '(app)/index': undefined;
   '(app)/profile': { userId?: string };

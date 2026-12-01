@@ -31,6 +31,7 @@ export const db = {
   points_ledger: () => supabase.from('points_ledger'),
   notifications: () => supabase.from('notifications'),
   hashed_contacts: () => supabase.from('hashed_contacts'),
+  circle_invites: () => supabase.from('circle_invites'),
 } as const;
 
 // ─── Storage Helpers ──────────────────────────────────────────────────────────

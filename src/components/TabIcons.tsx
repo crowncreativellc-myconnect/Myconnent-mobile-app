@@ -1,134 +1,89 @@
 import React from 'react';
-import Svg, { Path, Rect, Circle, Polygon } from 'react-native-svg';
+import Svg, { Path, Circle } from 'react-native-svg';
 import { ShoutIcon } from './ShoutIcon';
+import { useNavIconColor } from './iconPalette';
 
-const MUTED = '#4A5578';
+// Navigation icons — drawn from assets/icons/nav/mykonnect-icon-*.svg
+// (24×24, 2px round strokes, single colour). Colour comes from
+// useNavIconColor: teal when active on dark screens, navy when active on
+// light screens (thin teal lines don't read on white), muted grey otherwise.
 
 interface IconProps {
   size?: number;
   active?: boolean;
+  /** Force a colour (overrides the active/inactive palette). */
+  color?: string;
 }
 
-export function HomeIcon({ size = 28, active = false }: IconProps) {
-  const arc = active ? '#4F6EF7' : MUTED;
-  const spark = active ? '#F6C90E' : MUTED;
-  const right = active ? '#10B981' : MUTED;
+function NavSvg({ size, color, children }: { size: number; color: string; children: React.ReactNode }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      <Path d="M 4 14 Q 16 2 28 14" stroke={arc} strokeWidth={2.5} strokeLinecap="round" />
-      <Rect x={7} y={14} width={18} height={13} rx={1.5} stroke={arc} strokeWidth={2} />
-      <Rect x={12} y={19} width={8} height={8} rx={1} stroke={arc} strokeWidth={1.5} />
-      <Circle cx={16} cy={5} r={2.8} fill={spark} />
-      <Circle cx={4} cy={14} r={2.5} fill={arc} />
-      <Circle cx={28} cy={14} r={2.5} fill={right} />
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {children}
     </Svg>
+  );
+}
+
+export function HomeIcon({ size = 28, active = false, color }: IconProps) {
+  const c = useNavIconColor(active, color);
+  return (
+    <NavSvg size={size} color={c}>
+      <Path d="M4 10.6 12 4.2l8 6.4V18a2 2 0 0 1-2 2h-3.25v-4.5a2.75 2.75 0 0 0-5.5 0V20H6a2 2 0 0 1-2-2z" />
+    </NavSvg>
   );
 }
 
 export { ShoutIcon };
+/** Alias: the Konnect tab icon (two interlocking rings). */
+export const KonnectIcon = ShoutIcon;
 
-export function ShoutFabIcon({ size = 36 }: { size?: number }) {
+export function CircleIcon({ size = 28, active = false, color }: IconProps) {
+  const c = useNavIconColor(active, color);
   return (
-    <Svg width={size} height={size} viewBox="0 0 38 32" fill="none">
-      {/* Megaphone body */}
-      <Rect x={1} y={3} width={22} height={17} rx={4.5} stroke="#F6C90E" strokeWidth={2.5} />
-      {/* Speech tail */}
-      <Path d="M 7 20 L 1 29 L 15 20" stroke="#F6C90E" strokeWidth={2} strokeLinejoin="round" />
-      {/* Dots */}
-      <Circle cx={8} cy={11.5} r={2.5} fill="#F6C90E" />
-      <Circle cx={13} cy={11.5} r={2.5} fill="#F6C90E" />
-      <Circle cx={18} cy={11.5} r={2.5} fill="#F6C90E" />
-      {/* Broadcast node */}
-      <Circle cx={23} cy={4} r={3} fill="#F6C90E" />
-      {/* Inner arc */}
-      <Path d="M 26 5 Q 32 11 32 16.5" stroke="#F6C90E" strokeWidth={2.5} strokeLinecap="round" opacity={0.85} />
-      {/* Outer arc */}
-      <Path d="M 29 2 Q 37 10 37 17" stroke="#F6C90E" strokeWidth={2} strokeLinecap="round" opacity={0.45} />
-      {/* Blue accent dot */}
-      <Circle cx={32} cy={16.5} r={2.5} fill="#4F6EF7" />
-    </Svg>
+    <NavSvg size={size} color={c}>
+      <Circle cx={12} cy={12} r={7.5} />
+      <Circle cx={12} cy={12} r={1.9} fill={c} stroke="none" />
+      <Circle cx={12} cy={4.5} r={2.1} fill={c} stroke="none" />
+      <Circle cx={18.5} cy={15.75} r={2.1} fill={c} stroke="none" />
+      <Circle cx={5.5} cy={15.75} r={2.1} fill={c} stroke="none" />
+    </NavSvg>
   );
 }
 
-export function CircleIcon({ size = 28, active = false }: IconProps) {
-  const green = active ? '#10B981' : MUTED;
-  const gold = active ? '#F6C90E' : MUTED;
-  const blue = active ? '#4F6EF7' : MUTED;
+export function PointsIcon({ size = 28, active = false, color }: IconProps) {
+  const c = useNavIconColor(active, color);
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      <Circle cx={16} cy={16} r={13} stroke={green} strokeWidth={1} strokeDasharray="3 3" opacity={0.4} />
-      <Path d="M 16 4 Q 27 10 26 22" stroke={green} strokeWidth={1.5} strokeLinecap="round" opacity={0.6} />
-      <Path d="M 26 22 Q 16 28 6 22" stroke={green} strokeWidth={1.5} strokeLinecap="round" opacity={0.6} />
-      <Path d="M 6 22 Q 5 10 16 4" stroke={green} strokeWidth={1.5} strokeLinecap="round" opacity={0.6} />
-      <Circle cx={16} cy={4} r={3.5} fill={gold} />
-      <Circle cx={26} cy={22} r={3.5} fill={blue} />
-      <Circle cx={6} cy={22} r={3.5} fill={green} />
-      <Circle cx={16} cy={16} r={3} fill={green} />
-    </Svg>
+    <NavSvg size={size} color={c}>
+      <Circle cx={12} cy={12} r={8} />
+      <Path d="M12 7.6c.45 2.2 1.95 3.7 4.2 4.4-2.25.7-3.75 2.2-4.2 4.4-.45-2.2-1.95-3.7-4.2-4.4 2.25-.7 3.75-2.2 4.2-4.4z" />
+    </NavSvg>
   );
 }
 
-export function PointsIcon({ size = 28, active = false }: IconProps) {
-  const gold = active ? '#F6C90E' : MUTED;
-  const blue = active ? '#4F6EF7' : MUTED;
-  const violet = active ? '#7C3AED' : MUTED;
-  const green = active ? '#10B981' : MUTED;
+export function ProfileIcon({ size = 28, active = false, color }: IconProps) {
+  const c = useNavIconColor(active, color);
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      <Polygon points="16,2 28,9 28,23 16,30 4,23 4,9" stroke={gold} strokeWidth={2} />
-      <Path d="M 9 22 Q 12 12 16 9 Q 20 12 23 22" stroke={gold} strokeWidth={2} strokeLinecap="round" />
-      <Circle cx={16} cy={9} r={3} fill={gold} />
-      <Circle cx={9} cy={22} r={2.5} fill={gold} opacity={0.6} />
-      <Circle cx={23} cy={22} r={2.5} fill={gold} opacity={0.6} />
-      <Circle cx={16} cy={2} r={2} fill={blue} />
-      <Circle cx={28} cy={9} r={2} fill={violet} />
-      <Circle cx={28} cy={23} r={2} fill={green} />
-    </Svg>
+    <NavSvg size={size} color={c}>
+      <Circle cx={12} cy={8.75} r={3.75} />
+      <Path d="M5.5 19.5c1.25-3.25 3.75-5 6.5-5s5.25 1.75 6.5 5" />
+    </NavSvg>
   );
 }
 
-export function ProfileIcon({ size = 28, active = false }: IconProps) {
-  const violet = active ? '#7C3AED' : MUTED;
-  const gold = active ? '#F6C90E' : MUTED;
+export function ChatsIcon({ size = 28, active = false, color }: IconProps) {
+  const c = useNavIconColor(active, color);
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      <Circle cx={16} cy={12} r={7} stroke={violet} strokeWidth={2} />
-      <Path d="M 3 30 Q 3 21 16 19 Q 29 21 29 30" stroke={violet} strokeWidth={2} strokeLinecap="round" />
-      <Path d="M 6 12 Q 5 1 16 0 Q 27 1 26 12" stroke={gold} strokeWidth={1.5} strokeLinecap="round" />
-      <Circle cx={16} cy={0} r={3} fill={gold} />
-      <Circle cx={6} cy={12} r={2.5} fill={violet} />
-      <Circle cx={26} cy={12} r={2.5} fill={violet} />
-    </Svg>
-  );
-}
-
-export function ChatsIcon({ size = 28, active = false }: IconProps) {
-  const blue = active ? '#4F6EF7' : MUTED;
-  const gold = active ? '#F6C90E' : MUTED;
-  const green = active ? '#10B981' : MUTED;
-  return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      {/* Speech bubble outline */}
-      <Path
-        d="M 4 6 Q 4 2 8 2 L 24 2 Q 28 2 28 6 L 28 19 Q 28 23 24 23 L 12 23 L 5 30 L 7 23 L 8 23 Q 4 23 4 19 Z"
-        stroke={blue}
-        strokeWidth={2}
-        strokeLinejoin="round"
-      />
-      {/* Left node */}
-      <Circle cx={10} cy={12} r={3} fill={gold} />
-      {/* Right node */}
-      <Circle cx={22} cy={12} r={3} fill={green} />
-      {/* Arc bridge between nodes */}
-      <Path
-        d="M 13 12 Q 16 7 19 12"
-        stroke={blue}
-        strokeWidth={1.8}
-        strokeLinecap="round"
-      />
-      {/* Arc Bridge accent dot */}
-      <Circle cx={16} cy={8.5} r={2} fill={blue} />
-    </Svg>
+    <NavSvg size={size} color={c}>
+      <Path d="M4 11.5c0-4 3.6-7 8-7s8 3 8 7-3.6 7-8 7c-1.05 0-2.05-.16-2.95-.46L5 19.5l1.15-3.35C4.8 14.9 4 13.3 4 11.5z" />
+    </NavSvg>
   );
 }
 

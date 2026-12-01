@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, forwardRef } from 'react';
 import {
   TextInput,
   TextInputProps,
+  TextInputInstance,
   View,
   Text,
   TouchableOpacity,
@@ -20,7 +21,7 @@ interface InputProps extends Omit<TextInputProps, 'style'> {
   inputClassName?: string;
 }
 
-export const Input = forwardRef<TextInput, InputProps>(function Input(
+export const Input = forwardRef<TextInputInstance, InputProps>(function Input(
   {
     label,
     error,

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,6 @@ import {
   Alert,
 } from 'react-native';
 import { router } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../src/components/Button';
 import { LoadingSpinner } from '../../src/components/LoadingSpinner';
@@ -20,10 +19,12 @@ import { useShouts } from '../../src/hooks/useShouts';
 import { useModeration } from '../../src/hooks/useModeration';
 import { formatSkillTag, URGENCY_LABELS, URGENCY_COLORS, useReduceMotion } from '../../src/utils';
 import { useTheme } from '../../src/hooks/useTheme';
+import { useVisibleTrustScores } from '../../src/hooks/useVisibleTrustScores';
 import { ShoutIcon } from '../../src/components/ShoutIcon';
 import { formatDegreeLabel } from '../../src/lib/degreeMatching';
 import { db } from '../../src/lib/supabase';
 import type { DegreeExpansionResult, ShoutParseResult, UserProfile } from '../../src/types';
+import { TextLink } from '../../src/components/TextLink';
 
 type ScreenStep = 'compose' | 'preview' | 'sent';
 
@@ -177,6 +178,7 @@ export default function ShoutScreen() {
   const [matchProfiles, setMatchProfiles] = useState<
     Array<{ match: DegreeExpansionResult; profile: UserProfile }>
   >([]);
+  const canSeeScore = useVisibleTrustScores(matchProfiles.map((m) => m.profile.id));
 
   // AI confidence pulse animation
   const confidencePulse = useRef(new Animated.Value(1)).current;
@@ -324,12 +326,10 @@ export default function ShoutScreen() {
             {/* Header */}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 32 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={{ color: colors.textPrimary, fontSize: 20, fontFamily: 'Inter-Bold' }}>Broadcast</Text>
+                <Text style={{ color: colors.textPrimary, fontSize: 20, fontFamily: 'SpaceGrotesk-Bold' }}>Broadcast</Text>
                 <ShoutIcon size={44} active={true} />
               </View>
-              <TouchableOpacity onPress={() => router.back()}>
-                <Text style={{ color: colors.textSecondary, fontSize: 16 }}>Cancel</Text>
-              </TouchableOpacity>
+              <TextLink label="Cancel" onPress={() => router.back()} />
             </View>
 
             <Text style={{ color: colors.textSecondary, fontSize: 16, lineHeight: 24, marginBottom: 16 }}>
@@ -437,7 +437,6 @@ export default function ShoutScreen() {
                   fullWidth
                   size="lg"
                   disabled={isButtonDisabled}
-                  activeOpacity={isButtonDisabled ? 1 : 0.75}
                 />
               </View>
               <CharacterProgressRing count={rawText.length} max={MAX_CHARS} />
@@ -480,10 +479,8 @@ export default function ShoutScreen() {
           <View style={{ paddingHorizontal: 20, paddingTop: 24, paddingBottom: 40 }}>
             {/* Header */}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 32 }}>
-              <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'Inter-Bold' }}>Preview</Text>
-              <TouchableOpacity onPress={() => setStep('compose')}>
-                <Text style={{ color: '#4F6EF7', fontSize: 16 }}>← Edit</Text>
-              </TouchableOpacity>
+              <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'SpaceGrotesk-Bold' }}>Preview</Text>
+              <TextLink label="← Edit" onPress={() => setStep('compose')} />
             </View>
 
             {/* AI confidence banner */}
@@ -599,7 +596,8 @@ export default function ShoutScreen() {
                             <TrustBadge tier={p.trust_tier} size="sm" />
                           </View>
                           <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
-                            {formatDegreeLabel(match.degree)} · Trust {p.trust_score}
+                            {formatDegreeLabel(match.degree)}
+                            {canSeeScore(p.id) ? ` · Trust ${p.trust_score}` : ''}
                           </Text>
                         </View>
                       </View>
@@ -628,28 +626,7 @@ export default function ShoutScreen() {
             </View>
 
             {/* CTA — dominant primary action */}
-            <View style={{ borderRadius: 16, overflow: 'hidden', marginBottom: 12 }}>
-              <TouchableOpacity onPress={handleSend} disabled={isCreating} activeOpacity={0.85}>
-                <LinearGradient
-                  colors={['#5B7CFA', '#4F6EF7', '#4460E8']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 0, y: 1 }}
-                  style={{
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    paddingVertical: 20,
-                    shadowColor: '#4F6EF7',
-                    shadowOffset: { width: 0, height: 4 },
-                    shadowOpacity: 0.4,
-                    shadowRadius: 12,
-                  }}
-                >
-                  <Text style={{ color: '#fff', fontSize: 18, fontFamily: 'Inter-Bold' }}>
-                    {isCreating ? 'Broadcasting…' : 'Broadcast to My Circle'}
-                  </Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            </View>
+            <Button label="Broadcast to My Circle" onPress={handleSend} isLoading={isCreating} className="mb-3" />
 
             <Button
               label="Edit Shout-Out"
@@ -674,7 +651,7 @@ export default function ShoutScreen() {
         <View style={{ marginBottom: 24 }}>
           <ShoutIcon size={80} active />
         </View>
-        <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'Inter-Bold', textAlign: 'center', marginBottom: 12 }}>
+        <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'SpaceGrotesk-Bold', textAlign: 'center', marginBottom: 12 }}>
           Broadcast sent!
         </Text>
         <Text style={{ color: colors.textSecondary, fontSize: 16, textAlign: 'center', lineHeight: 24, marginBottom: 40 }}>

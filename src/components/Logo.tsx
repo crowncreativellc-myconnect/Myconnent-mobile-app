@@ -1,115 +1,86 @@
-import React from 'react';
 import { View, Text } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useTheme } from '../hooks/useTheme';
-import Svg, {
-  Defs,
-  LinearGradient,
-  Stop,
-  Path,
-  Circle,
-  Polygon,
-} from 'react-native-svg';
+import { brand } from '../theme';
+import { WORDMARK_PATH } from './logoPaths';
+
+// Brand source: assets/brand/mykonnect-logo-on-{dark,light}.svg and
+// mykonnect-mark.svg. Two interlocking rings: teal always, the second ring
+// and the wordmark are white on dark screens and navy on light screens.
+
+/** Ring geometry in the brand logo's 1023×208 space (r 56, stroke 16). */
+const RING_R = 56;
+const RING_STROKE = 16;
+const TEAL_CX = 80;
+const SECOND_CX = 128;
+const RING_CY = 104;
+
+// Cropped to the rings incl. stroke: x 16→192, y 40→168.
+const MARK_VIEWBOX = { x: 16, y: 40, w: 176, h: 128 };
+// Rings + wordmark: x 16→1010, y 40→180.
+const LOCKUP_VIEWBOX = { x: 16, y: 40, w: 994, h: 140 };
+
+function useInk() {
+  const { colors } = useTheme();
+  return colors.isDark ? brand.white : brand.navy;
+}
+
+function Rings({ ink }: { ink: string }) {
+  return (
+    <>
+      <Circle cx={TEAL_CX} cy={RING_CY} r={RING_R} fill="none" stroke={brand.teal} strokeWidth={RING_STROKE} />
+      <Circle cx={SECOND_CX} cy={RING_CY} r={RING_R} fill="none" stroke={ink} strokeWidth={RING_STROKE} />
+    </>
+  );
+}
 
 interface LogoMarkProps {
+  /** Width in points; height follows the mark's aspect ratio. */
   size?: number;
 }
 
-/** Icon-only arc bridge mark */
+/** The two-ring mark on its own. */
 export function LogoMark({ size = 40 }: LogoMarkProps) {
+  const ink = useInk();
+  const { x, y, w, h } = MARK_VIEWBOX;
   return (
-    <Svg width={size} height={size * 0.6} viewBox="0 0 100 60">
-      <Defs>
-        <LinearGradient id="arcG" x1="0" y1="1" x2="1" y2="0">
-          <Stop offset="0%" stopColor="#4F6EF7" />
-          <Stop offset="50%" stopColor="#7C3AED" />
-          <Stop offset="100%" stopColor="#4F6EF7" />
-        </LinearGradient>
-        <LinearGradient id="sparkG" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0%" stopColor="#F7D03C" />
-          <Stop offset="100%" stopColor="#F6C90E" />
-        </LinearGradient>
-      </Defs>
-
-      {/* Glow arc */}
-      <Path
-        d="M 23,46 Q 50,6 77,46"
-        fill="none"
-        stroke="rgba(124,58,237,0.18)"
-        strokeWidth={7}
-        strokeLinecap="round"
-      />
-      {/* Main arc */}
-      <Path
-        d="M 23,46 Q 50,6 77,46"
-        fill="none"
-        stroke="url(#arcG)"
-        strokeWidth={2.2}
-        strokeLinecap="round"
-      />
-
-      {/* Trust dots along arc */}
-      <Circle cx={36} cy={22} r={1.8} fill="rgba(79,110,247,0.7)" />
-      <Circle cx={50} cy={10} r={1.8} fill="rgba(124,58,237,0.7)" />
-      <Circle cx={64} cy={22} r={1.8} fill="rgba(79,110,247,0.7)" />
-
-      {/* Left node ring + fill */}
-      <Circle cx={23} cy={46} r={9} fill="rgba(79,110,247,0.12)" stroke="rgba(79,110,247,0.5)" strokeWidth={1} />
-      <Circle cx={23} cy={46} r={5} fill="#4F6EF7" />
-      <Circle cx={23} cy={44} r={1.6} fill="white" />
-      <Path d="M 20,48 Q 23,50 26,48" fill="none" stroke="white" strokeWidth={0.9} strokeLinecap="round" />
-
-      {/* Right node ring + fill */}
-      <Circle cx={77} cy={46} r={9} fill="rgba(16,185,129,0.12)" stroke="rgba(16,185,129,0.5)" strokeWidth={1} />
-      <Circle cx={77} cy={46} r={5} fill="#10B981" />
-      <Circle cx={77} cy={44} r={1.6} fill="white" />
-      <Path d="M 74,48 Q 77,50 80,48" fill="none" stroke="white" strokeWidth={0.9} strokeLinecap="round" />
-
-      {/* AI spark */}
-      <Circle cx={50} cy={14} r={6} fill="url(#sparkG)" stroke="rgba(247,208,60,0.4)" strokeWidth={1} />
-      <Polygon points="50,10 51,13 54,13 51.5,15 52.5,18 50,16 47.5,18 48.5,15 46,13 49,13" fill="#1A1508" />
+    <Svg width={size} height={(size * h) / w} viewBox={`${x} ${y} ${w} ${h}`} accessibilityLabel="MyKonnect">
+      <Rings ink={ink} />
     </Svg>
   );
 }
 
 interface LogoProps {
-  /** 'full' = icon + wordmark + tagline, 'compact' = icon + wordmark only, 'mark' = icon only */
+  /** 'full' = lockup + tagline, 'compact' = rings + wordmark, 'mark' = rings only */
   variant?: 'full' | 'compact' | 'mark';
   size?: 'sm' | 'md' | 'lg';
 }
 
-const SIZE_MAP = {
-  sm: { mark: 32, wordmark: 18, tagline: 9, gap: 6 },
-  md: { mark: 44, wordmark: 24, tagline: 11, gap: 8 },
-  lg: { mark: 56, wordmark: 30, tagline: 12, gap: 10 },
-};
+/** Lockup height in points per size. */
+const HEIGHTS = { sm: 24, md: 32, lg: 44 } as const;
 
 export function Logo({ variant = 'compact', size = 'md' }: LogoProps) {
-  const dims = SIZE_MAP[size];
+  const ink = useInk();
   const { colors } = useTheme();
+  const height = HEIGHTS[size];
 
   if (variant === 'mark') {
-    return <LogoMark size={dims.mark} />;
+    return <LogoMark size={(height * MARK_VIEWBOX.w) / MARK_VIEWBOX.h} />;
   }
 
+  const { x, y, w, h } = LOCKUP_VIEWBOX;
   return (
-    <View style={{ alignItems: 'center', gap: dims.gap / 2 }}>
-      <LogoMark size={dims.mark} />
-      <Text
-        style={{
-          fontSize: dims.wordmark,
-          fontFamily: 'Inter-Bold',
-          letterSpacing: -0.5,
-          color: colors.textPrimary,
-        }}
-      >
-        My
-        <Text style={{ color: '#4F6EF7' }}>Konnect</Text>
-      </Text>
+    <View style={{ alignItems: 'center', gap: 10 }} accessible accessibilityRole="image" accessibilityLabel="MyKonnect">
+      <Svg width={(height * w) / h} height={height} viewBox={`${x} ${y} ${w} ${h}`}>
+        <Rings ink={ink} />
+        <Path d={WORDMARK_PATH} fill={ink} />
+      </Svg>
       {variant === 'full' && (
         <Text
           style={{
-            fontSize: dims.tagline,
-            color: colors.textMuted,
+            fontSize: 11,
+            fontFamily: 'Inter-Medium',
+            color: colors.textSecondary,
             letterSpacing: 2,
             textTransform: 'uppercase',
             textAlign: 'center',

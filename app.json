@@ -6,11 +6,6 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0A0E27"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -19,23 +14,21 @@
       "bundleIdentifier": "com.myconnect.app",
       "buildNumber": "1",
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "MyKonnect uses your microphone to record voice shout-outs.",
         "NSPhotoLibraryUsageDescription": "MyKonnect uses your photo library for profile pictures.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSContactsUsageDescription": "MyKonnect uses your contacts so you can invite people to your Circle of Trust and save connections you approve."
       }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0A0E27"
+        "backgroundColor": "#0B1630"
       },
       "package": "com.myconnect.app",
       "versionCode": 1,
       "permissions": [
-        "RECORD_AUDIO",
-        "READ_EXTERNAL_STORAGE",
-        "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
+        "READ_CONTACTS",
+        "WRITE_CONTACTS"
       ]
     },
     "web": {
@@ -45,19 +38,39 @@
       "expo-router",
       "expo-secure-store",
       [
-        "expo-av",
-        {
-          "microphonePermission": "Allow MyKonnect to access your microphone for voice shout-outs."
-        }
-      ],
-      [
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
-          "color": "#4F6EF7",
+          "color": "#5EE0C1",
           "sounds": []
         }
-      ]
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "MyKonnect uses your contacts so you can invite people to your Circle of Trust and save connections you approve."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "MyKonnect uses your photo library for profile pictures.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0B1630",
+          "imageWidth": 200
+        }
+      ],
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "scheme": "myconnect",
     "experiments": {

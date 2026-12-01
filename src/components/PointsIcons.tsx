@@ -1,109 +1,102 @@
 import React from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, Path, Polygon, Line } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { useTheme } from '../hooks/useTheme';
+
+// "How to earn" icons on the Points screen — drawn from
+// assets/icons/points/mykonnect-earn-*.svg (24×24, 2px round strokes, single
+// colour). Colour defaults to the theme accent: teal on dark screens, a
+// darker teal on light screens.
 
 export type PointsIconType = 'complete_job' | 'strong_review' | 'referral' | 'fast_response' | 'monthly_streak';
 
-const BG_COLORS: Record<PointsIconType, string> = {
-  complete_job: 'rgba(16,185,129,0.12)',
-  strong_review: 'rgba(246,201,14,0.12)',
-  referral: 'rgba(79,110,247,0.12)',
-  fast_response: 'rgba(246,201,14,0.12)',
-  monthly_streak: 'rgba(239,68,68,0.12)',
-};
+interface GlyphProps {
+  size?: number;
+  color?: string;
+}
 
-const BORDER_COLORS: Record<PointsIconType, string> = {
-  complete_job: 'rgba(16,185,129,0.25)',
-  strong_review: 'rgba(246,201,14,0.25)',
-  referral: 'rgba(79,110,247,0.25)',
-  fast_response: 'rgba(246,201,14,0.25)',
-  monthly_streak: 'rgba(239,68,68,0.25)',
-};
+function useGlyphColor(color?: string): string {
+  const { colors } = useTheme();
+  return color ?? colors.accentText;
+}
 
-export function CompleteJobIcon({ size = 32 }: { size?: number }) {
+function EarnSvg({ size, color, children }: { size: number; color: string; children: React.ReactNode }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      <Circle cx="16" cy="16" r="12" stroke="#10B981" strokeWidth="2" fill="none" opacity={0.3} />
-      <Path d="M 16,4 A 12,12 0 1,1 7.5,23.4" stroke="#10B981" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-      <Path d="M 10,16 L 14,20 L 22,10" stroke="#10B981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-      <Circle cx="7.5" cy="23.4" r="3" fill="#F6C90E" />
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {children}
     </Svg>
   );
 }
 
-export function StrongReviewIcon({ size = 32 }: { size?: number }) {
+/** mykonnect-earn-job-complete.svg */
+export function CompleteJobIcon({ size = 32, color }: GlyphProps) {
+  const c = useGlyphColor(color);
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      <Polygon
-        points="16,3 18.9,11.2 27.6,11.2 20.9,16.3 23.4,24.5 16,19.8 8.6,24.5 11.1,16.3 4.4,11.2 13.1,11.2"
-        stroke="#F6C90E"
-        strokeWidth="2"
-        strokeLinejoin="round"
-        fill="none"
-      />
-      <Polygon
-        points="16,7 17.6,12 22.6,12 18.7,14.8 20,19.8 16,17 12,19.8 13.3,14.8 9.4,12 14.4,12"
-        fill="#F6C90E"
-        opacity={0.2}
-      />
-      <Path d="M 6,27 Q 16,32 26,27" stroke="#F6C90E" strokeWidth="2" strokeLinecap="round" fill="none" />
-      <Circle cx="6" cy="27" r="2.5" fill="#4F6EF7" />
-      <Circle cx="26" cy="27" r="2.5" fill="#4F6EF7" />
-    </Svg>
+    <EarnSvg size={size} color={c}>
+      <Circle cx={12} cy={12} r={8.5} />
+      <Path d="M8.3 12.3l2.6 2.6 4.9-5.4" />
+    </EarnSvg>
   );
 }
 
-export function ReferralIcon({ size = 32 }: { size?: number }) {
+/** mykonnect-earn-strong-review.svg */
+export function StrongReviewIcon({ size = 32, color }: GlyphProps) {
+  const c = useGlyphColor(color);
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      <Path d="M 5,22 Q 16,2 27,22" stroke="#4F6EF7" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-      <Circle cx="5" cy="22" r="5" fill="#4F6EF7" />
-      <Circle cx="5" cy="20" r="2" fill="rgba(255,255,255,0.6)" />
-      <Path d="M 2,24 Q 5,26 8,24" stroke="rgba(255,255,255,0.6)" strokeWidth="1.2" strokeLinecap="round" fill="none" />
-      <Circle cx="27" cy="22" r="5" fill="#10B981" />
-      <Circle cx="27" cy="20" r="2" fill="rgba(255,255,255,0.6)" />
-      <Path d="M 24,24 Q 27,26 30,24" stroke="rgba(255,255,255,0.6)" strokeWidth="1.2" strokeLinecap="round" fill="none" />
-      <Circle cx="16" cy="6" r="5" fill="#F6C90E" />
-      <Path d="M 13.5,6 L 15.5,8 L 19,4" stroke="#1A1508" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    </Svg>
+    <EarnSvg size={size} color={c}>
+      <Path d="M12 3 L14.06 7.77 L19.23 8.25 L15.33 11.68 L16.47 16.75 L12 14.1 L7.53 16.75 L8.67 11.68 L4.77 8.25 L9.94 7.77z" />
+      <Path d="M8 20.5h8" />
+    </EarnSvg>
   );
 }
 
-export function FastResponseIcon({ size = 32 }: { size?: number }) {
+/** mykonnect-earn-referral.svg */
+export function ReferralIcon({ size = 32, color }: GlyphProps) {
+  const c = useGlyphColor(color);
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      <Circle cx="16" cy="16" r="12" stroke="#F6C90E" strokeWidth="1.5" fill="none" opacity={0.3} />
-      <Path d="M 16,4 A 12,12 0 0,1 26,10" stroke="#F6C90E" strokeWidth="2" strokeLinecap="round" fill="none" />
-      <Line x1="16" y1="16" x2="21" y2="8" stroke="#F6C90E" strokeWidth="2" strokeLinecap="round" />
-      <Line x1="16" y1="16" x2="22" y2="18" stroke="rgba(246,201,14,0.45)" strokeWidth="1.5" strokeLinecap="round" />
-      <Path d="M 18,4 L 13,15 L 17,15 L 12,26 L 19,13 L 15,13 Z" fill="#F6C90E" />
-      <Circle cx="16" cy="16" r="2" fill="#F6C90E" />
-    </Svg>
+    <EarnSvg size={size} color={c}>
+      <Circle cx={12} cy={5.8} r={2.5} />
+      <Circle cx={5.5} cy={17.8} r={2.5} />
+      <Circle cx={18.5} cy={17.8} r={2.5} />
+      <Path d="M10.2 7.6C8.2 9.6 6.9 12.3 6.1 15.3" />
+      <Path d="M13.8 7.6c2 2 3.3 4.7 4.1 7.7" />
+    </EarnSvg>
   );
 }
 
-export function MonthlyStreakIcon({ size = 32 }: { size?: number }) {
+/** mykonnect-earn-fast-response.svg */
+export function FastResponseIcon({ size = 32, color }: GlyphProps) {
+  const c = useGlyphColor(color);
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      <Path d="M 4,24 Q 9,12 14,20" stroke="rgba(239,68,68,0.4)" strokeWidth="2" strokeLinecap="round" fill="none" />
-      <Circle cx="4" cy="24" r="2.5" fill="rgba(79,110,247,0.7)" />
-      <Circle cx="14" cy="20" r="2.5" fill="rgba(246,201,14,0.7)" />
-      <Path d="M 12,22 Q 16,10 20,22" stroke="rgba(239,68,68,0.65)" strokeWidth="2.2" strokeLinecap="round" fill="none" />
-      <Circle cx="12" cy="22" r="3" fill="rgba(16,185,129,0.8)" />
-      <Circle cx="20" cy="22" r="3" fill="rgba(246,201,14,0.8)" />
-      <Path d="M 18,20 Q 23,8 28,20" stroke="#EF4444" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-      <Circle cx="18" cy="20" r="3" fill="#4F6EF7" />
-      <Circle cx="28" cy="20" r="3" fill="#F6C90E" />
-      <Circle cx="9" cy="14" r="2.5" fill="rgba(246,201,14,0.5)" />
-      <Circle cx="16" cy="12" r="3" fill="rgba(246,201,14,0.75)" />
-      <Circle cx="23" cy="10" r="3.5" fill="#F6C90E" />
-      <Path d="M 23,6 Q 25,2 23,0 Q 28,3 26,8 Q 29,5 28,1 Q 32,6 29,10 Q 27,13 23,11 Q 19,13 17,10 Q 14,6 18,1 Q 17,5 20,8 Q 18,3 23,6 Z" fill="#EF4444" opacity={0.85} />
-      <Path d="M 23,7 Q 24,4 23,2 Q 26,5 25,7 Q 26,5 25,3 Q 28,6 26,9 Q 25,11 23,10 Q 21,11 20,9 Q 18,6 21,3 Q 20,5 22,7 Z" fill="#F6C90E" opacity={0.9} />
-    </Svg>
+    <EarnSvg size={size} color={c}>
+      <Circle cx={12} cy={13.2} r={7.8} />
+      <Path d="M10 2.8h4" />
+      <Path d="M12.9 9.2l-2.5 4.1h3.2l-2.5 4.1" />
+    </EarnSvg>
   );
 }
 
-const ICON_MAP: Record<PointsIconType, React.ComponentType<{ size?: number }>> = {
+/** mykonnect-earn-streak.svg */
+export function MonthlyStreakIcon({ size = 32, color }: GlyphProps) {
+  const c = useGlyphColor(color);
+  return (
+    <EarnSvg size={size} color={c}>
+      <Path d="M12 21.2c-3.7 0-6.2-2.5-6.2-5.8 0-3.3 2.3-5 3.5-7.7.6 1.6 1.4 2.6 2.6 3.1 0-3.2 1.4-5.8 3.5-7.3.3 3.4 4.8 5.8 4.8 11.3 0 3.8-2.7 6.4-6.2 6.4z" />
+      <Circle cx={12} cy={16.6} r={1.6} fill={c} stroke="none" />
+    </EarnSvg>
+  );
+}
+
+const ICON_MAP: Record<PointsIconType, React.ComponentType<GlyphProps>> = {
   complete_job: CompleteJobIcon,
   strong_review: StrongReviewIcon,
   referral: ReferralIcon,
@@ -113,32 +106,32 @@ const ICON_MAP: Record<PointsIconType, React.ComponentType<{ size?: number }>> =
 
 interface PointsIconProps {
   type: PointsIconType;
+  /** Tile size in points (the icon is drawn at ~55% of it). Without a background, the icon size. */
   size?: number;
   showBackground?: boolean;
 }
 
+/** An earn-icon on a soft teal tile (brand accent), as used in "How to earn". */
 export function PointsIcon({ type, size = 32, showBackground = true }: PointsIconProps) {
+  const { colors } = useTheme();
   const IconComponent = ICON_MAP[type];
   if (!showBackground) {
     return <IconComponent size={size} />;
   }
-  const padding = Math.round(size * 0.2);
-  const containerSize = size + padding * 2;
-  const borderRadius = Math.round(containerSize * 0.28);
   return (
     <View
       style={{
-        width: containerSize,
-        height: containerSize,
-        borderRadius,
-        backgroundColor: BG_COLORS[type],
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.3),
+        backgroundColor: colors.accentSoft,
         borderWidth: 1,
-        borderColor: BORDER_COLORS[type],
+        borderColor: colors.accentBorder,
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <IconComponent size={size} />
+      <IconComponent size={Math.round(size * 0.55)} />
     </View>
   );
 }

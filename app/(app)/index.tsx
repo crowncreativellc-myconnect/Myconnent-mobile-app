@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -22,132 +22,19 @@ import { useSession } from '../../src/hooks/useSession';
 import { useShouts } from '../../src/hooks/useShouts';
 import { useShoutStore } from '../../src/store/shoutStore';
 import { useReduceMotion } from '../../src/utils';
-import { LogoMark } from '../../src/components/Logo';
+import { Logo } from '../../src/components/Logo';
+import { brand } from '../../src/theme';
 import { ShoutIcon } from '../../src/components/ShoutIcon';
 import { useTheme } from '../../src/hooks/useTheme';
+import { CircleOfTrustCard } from '../../src/components/CircleOfTrustCard';
+import { SetupChecklist, type ChecklistItem } from '../../src/components/SetupChecklist';
+import { useCircle } from '../../src/hooks/useCircle';
+import { useCircleStore } from '../../src/store/circleStore';
+import { CIRCLE_GOAL, getCircleProgress, type CircleInvite } from '../../src/lib/circleInvites';
 import type { ShoutOut } from '../../src/types';
+import { TextLink } from '../../src/components/TextLink';
 
 const HEADER_CONTENT_HEIGHT = 62; // visible header below the status bar
-
-const STUB_SHOUTS: ShoutOut[] = [
-  {
-    id: 'stub-1',
-    author_id: 'user-2',
-    raw_text: 'Need a contract lawyer to review an NDA — quick turnaround',
-    voice_url: null,
-    draft_text: 'Need a contract lawyer to review an NDA — quick turnaround, B2B deal closing this week.',
-    skill_tags: ['contract_law', 'NDA', 'B2B'],
-    urgency: 'urgent',
-    complexity: 'simple_task',
-    format: 'async',
-    ai_confidence: 0.94,
-    status: 'active',
-    matched_user_ids: [],
-    accepted_by_id: null,
-    completed_at: null,
-    cancelled_at: null,
-    created_at: new Date(Date.now() - 1000 * 60 * 23).toISOString(),
-    updated_at: new Date().toISOString(),
-    author: {
-      id: 'user-2',
-      email: 'marcus@firm.com',
-      full_name: 'Marcus Webb',
-      avatar_url: null,
-      headline: 'Startup Founder · Series A',
-      location: 'Boston, MA',
-      bio: null,
-      skill_tags: ['fundraising', 'product_strategy'],
-      trust_score: 78,
-      trust_tier: 'Trusted',
-      konnect_points: 340,
-      completion_rate: 0.91,
-      response_time_median_hours: 2.4,
-      total_completions: 14,
-      status: 'active',
-      is_premium: true,
-      joined_at: '2024-09-01T00:00:00Z',
-      last_active_at: new Date().toISOString(),
-    },
-  },
-  {
-    id: 'stub-2',
-    author_id: 'user-3',
-    raw_text: 'Looking for a senior React Native dev for a 2-week sprint',
-    voice_url: null,
-    draft_text: 'Looking for a senior React Native developer for a 2-week sprint — building a fintech MVP, remote OK.',
-    skill_tags: ['react_native', 'typescript', 'fintech', 'mobile'],
-    urgency: 'routine',
-    complexity: 'project',
-    format: 'remote',
-    ai_confidence: 0.89,
-    status: 'active',
-    matched_user_ids: [],
-    accepted_by_id: null,
-    completed_at: null,
-    cancelled_at: null,
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
-    updated_at: new Date().toISOString(),
-    author: {
-      id: 'user-3',
-      email: 'priya@ventures.io',
-      full_name: 'Priya Anand',
-      avatar_url: null,
-      headline: 'CTO · Fintech Ventures',
-      location: 'NYC',
-      bio: null,
-      skill_tags: ['engineering_leadership', 'fintech'],
-      trust_score: 91,
-      trust_tier: 'Founding',
-      konnect_points: 820,
-      completion_rate: 0.97,
-      response_time_median_hours: 1.1,
-      total_completions: 31,
-      status: 'active',
-      is_premium: true,
-      joined_at: '2024-07-15T00:00:00Z',
-      last_active_at: new Date().toISOString(),
-    },
-  },
-  {
-    id: 'stub-3',
-    author_id: 'user-4',
-    raw_text: 'Need an interior designer for a home office refresh',
-    voice_url: null,
-    draft_text: 'Need an interior designer to help refresh my home office — prefer someone with a modern minimalist eye.',
-    skill_tags: ['interior_design', 'home_office', 'minimalist'],
-    urgency: 'routine',
-    complexity: 'simple_task',
-    format: 'in_person',
-    ai_confidence: 0.87,
-    status: 'active',
-    matched_user_ids: [],
-    accepted_by_id: null,
-    completed_at: null,
-    cancelled_at: null,
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
-    updated_at: new Date().toISOString(),
-    author: {
-      id: 'user-4',
-      email: 'alex@realty.com',
-      full_name: 'Alex Kimura',
-      avatar_url: null,
-      headline: 'Real Estate Attorney',
-      location: 'Boston, MA',
-      bio: null,
-      skill_tags: ['real_estate_law', 'contracts'],
-      trust_score: 65,
-      trust_tier: 'Connector',
-      konnect_points: 175,
-      completion_rate: 0.82,
-      response_time_median_hours: 4.2,
-      total_completions: 8,
-      status: 'active',
-      is_premium: false,
-      joined_at: '2024-11-01T00:00:00Z',
-      last_active_at: new Date().toISOString(),
-    },
-  },
-];
 
 type FeedItem =
   | { type: 'shout'; shout: ShoutOut; index: number }
@@ -165,6 +52,74 @@ export default function HomeScreen() {
 
   const greetingFade = useRef(new Animated.Value(0)).current;
 
+  // ─── Circle of Trust ───────────────────────────────────────────────────────
+  const { invites, refresh: refreshCircle, nudge, removeInvite } = useCircle({ live: true });
+  const showStartedBanner = useCircleStore((s) => s.showStartedBanner);
+  const setShowStartedBanner = useCircleStore((s) => s.setShowStartedBanner);
+  const setIdsToSend = useCircleStore((s) => s.setIdsToSend);
+  const circle = getCircleProgress(invites);
+
+  const goAddSomeone = useCallback(() => router.push('/(onboarding)/circle-intro'), []);
+
+  const goSendInvites = useCallback(
+    (ids: string[]) => {
+      setIdsToSend(ids);
+      router.push('/(onboarding)/send-invites');
+    },
+    [setIdsToSend],
+  );
+
+  const handleNudge = useCallback(
+    async (invite: CircleInvite) => {
+      const result = await nudge(invite.id);
+      if (result.error) {
+        Alert.alert('Couldn\'t send nudge', result.error.message);
+      } else if (result.data && !result.data.nudged) {
+        const why = {
+          not_pending: `${invite.invitee_name} has already joined or isn't invited yet.`,
+          max_reached: `You've already nudged ${invite.invitee_name} 3 times.`,
+          cooldown: 'You can nudge each person once every 24 hours.',
+        }[result.data.reason];
+        Alert.alert('Not yet', why);
+        void refreshCircle();
+      }
+    },
+    [nudge, refreshCircle],
+  );
+
+  const handleRemove = useCallback(
+    async (invite: CircleInvite) => {
+      const result = await removeInvite(invite.id);
+      if (result.error) Alert.alert('Couldn\'t remove', result.error.message);
+    },
+    [removeInvite],
+  );
+
+  const draftIds = invites.filter((i) => i.status === 'draft').map((i) => i.id);
+  const checklist: ChecklistItem[] = [
+    { key: 'account', label: 'Create your account', done: true },
+    {
+      key: 'people',
+      label: `Add ${CIRCLE_GOAL} people to your circle`,
+      done: !circle.needsMorePeople,
+      onPress: goAddSomeone,
+    },
+    {
+      key: 'invites',
+      label: 'Send your invites',
+      done: circle.drafts === 0 && circle.pending + circle.joined > 0,
+      onPress: draftIds.length > 0 ? () => goSendInvites(draftIds) : goAddSomeone,
+    },
+    { key: 'joined', label: 'Get your first person to join', done: circle.joined > 0 },
+    {
+      key: 'photo',
+      label: 'Add a profile photo',
+      done: !!profile?.avatar_url,
+      onPress: () => router.push('/(app)/profile-edit'),
+    },
+  ];
+  const checklistDone = checklist.every((i) => i.done);
+
   useEffect(() => {
     if (reduceMotion) {
       greetingFade.setValue(1);
@@ -178,7 +133,7 @@ export default function HomeScreen() {
     }).start();
   }, [reduceMotion, greetingFade]);
 
-  const source = activeShouts.length > 0 ? activeShouts : STUB_SHOUTS;
+  const source = activeShouts;
 
   const firstDegree = source.filter((s) => !s.second_degree_match);
   const secondDegree = source.filter((s) => s.second_degree_match?.is_second_degree);
@@ -266,12 +221,47 @@ export default function HomeScreen() {
         </View>
       )}
 
+      {/* Circle of Trust */}
+      <View style={{ paddingHorizontal: 20, gap: 12, paddingBottom: 16 }}>
+        {showStartedBanner && (
+          <View
+            accessibilityRole="alert"
+            style={{
+              flexDirection: 'row',
+              alignItems: 'flex-start',
+              backgroundColor: 'rgba(16,185,129,0.10)',
+              borderWidth: 1,
+              borderColor: 'rgba(16,185,129,0.35)',
+              borderRadius: 16,
+              padding: 14,
+            }}
+          >
+            <Text style={{ fontSize: 22, marginRight: 10 }} accessibilityElementsHidden importantForAccessibility="no">🎉</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold', fontSize: 15 }}>Your circle is started</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 2, lineHeight: 18 }}>
+                We'll show you here as people join. You can nudge anyone who hasn't joined after a day.
+              </Text>
+            </View>
+            <TouchableOpacity onPress={() => setShowStartedBanner(false)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Dismiss">
+              <Text style={{ color: colors.textMuted, fontSize: 16 }}>✕</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        <CircleOfTrustCard
+          invites={invites}
+          onAddSomeone={goAddSomeone}
+          onNudge={handleNudge}
+          onInvite={(invite) => goSendInvites([invite.id])}
+          onRemove={(invite) => void handleRemove(invite)}
+        />
+        {!checklistDone && <SetupChecklist items={checklist} />}
+      </View>
+
       {/* Section header */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 12 }}>
-        <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold', fontSize: 18 }}>Circle Feed</Text>
-        <TouchableOpacity>
-          <Text style={{ color: '#4F6EF7', fontSize: 14 }}>Filter</Text>
-        </TouchableOpacity>
+        <Text accessibilityRole="header" style={{ flexShrink: 1, color: colors.textPrimary, fontFamily: 'SpaceGrotesk-Bold', fontSize: 18 }}>Circle Feed</Text>
+        <TextLink label="Filter" size="sm" onPress={() => Alert.alert('Coming soon', 'Feed filters are on the way.')} />
       </View>
     </View>
   );
@@ -336,7 +326,14 @@ export default function HomeScreen() {
           )
         }
         refreshControl={
-          <RefreshControl refreshing={isFetching} onRefresh={refreshFeed} tintColor="#4F6EF7" />
+          <RefreshControl
+            refreshing={isFetching}
+            onRefresh={() => {
+              void refreshFeed();
+              void refreshCircle();
+            }}
+            tintColor="#4F6EF7"
+          />
         }
         contentContainerStyle={{ paddingBottom: 100 + insets.bottom }}
         showsVerticalScrollIndicator={false}
@@ -368,10 +365,7 @@ export default function HomeScreen() {
             }}
           >
             <Animated.View style={{ opacity: greetingFade, alignItems: 'center' }}>
-              <LogoMark size={62} />
-              <Text style={{ color: colors.textPrimary, fontSize: 12, fontFamily: 'Inter-Bold', letterSpacing: -0.3, marginTop: 1 }}>
-                My<Text style={{ color: '#4F6EF7' }}>Konnect</Text>
-              </Text>
+              <Logo variant="compact" size="sm" />
             </Animated.View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               {profile && <KonnectPointsBadge points={profile.konnect_points} size="sm" />}
@@ -392,8 +386,10 @@ export default function HomeScreen() {
         </BlurView>
       </View>
 
-      {/* FAB */}
+      {/* Konnect FAB — teal fill, navy icon (brand primary) */}
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="New shout-out"
         style={{
           position: 'absolute',
           bottom: 96,
@@ -401,53 +397,19 @@ export default function HomeScreen() {
           width: 64,
           height: 64,
           borderRadius: 32,
-          shadowColor: '#4F6EF7',
+          backgroundColor: brand.teal,
+          alignItems: 'center',
+          justifyContent: 'center',
+          shadowColor: brand.teal,
           shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.55,
-          shadowRadius: 18,
-          elevation: 12,
+          shadowOpacity: 0.35,
+          shadowRadius: 16,
+          elevation: 10,
         }}
         onPress={() => router.push('/(app)/shout')}
-        activeOpacity={0.82}
+        activeOpacity={0.85}
       >
-        {/* Outer glow ring */}
-        <View
-          style={{
-            position: 'absolute',
-            inset: -4,
-            borderRadius: 36,
-            backgroundColor: 'rgba(79,110,247,0.18)',
-          }}
-        />
-        <LinearGradient
-          colors={['#6B84F8', '#4F6EF7', '#3A55E8']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{
-            width: 64,
-            height: 64,
-            borderRadius: 32,
-            alignItems: 'center',
-            justifyContent: 'center',
-            borderWidth: 1,
-            borderColor: 'rgba(255,255,255,0.18)',
-          }}
-        >
-          {/* Inner highlight arc */}
-          <View
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 32,
-              borderTopLeftRadius: 32,
-              borderTopRightRadius: 32,
-              backgroundColor: 'rgba(255,255,255,0.08)',
-            }}
-          />
-          <ShoutIcon size={36} active={true} />
-        </LinearGradient>
+        <ShoutIcon size={34} color={brand.navy} />
       </TouchableOpacity>
     </View>
   );

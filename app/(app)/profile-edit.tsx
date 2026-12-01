@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -24,6 +24,7 @@ import { useModeration } from '../../src/hooks/useModeration';
 import { formatSkillTag } from '../../src/utils';
 import { runLocalModeration, normaliseInput } from '../../src/utils/moderationPatterns';
 import type { UserProfile } from '../../src/types';
+import { TextLink } from '../../src/components/TextLink';
 
 // Words that have legit professional meaning in a sentence (e.g. "sex therapist"
 // in a broadcast) but never as a standalone skill tag. Kept here rather than in
@@ -223,15 +224,9 @@ export default function ProfileEditScreen() {
       >
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-          <TouchableOpacity onPress={() => router.back()}>
-            <Text style={{ color: colors.textSecondary, fontSize: 16 }}>Cancel</Text>
-          </TouchableOpacity>
-          <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold', fontSize: 16 }}>Edit Profile</Text>
-          <TouchableOpacity onPress={handleSave} disabled={isSaving}>
-            <Text style={{ fontSize: 16, fontFamily: 'Inter-SemiBold', color: isSaving ? colors.textMuted : '#4F6EF7' }}>
-              {isSaving ? 'Saving…' : 'Save'}
-            </Text>
-          </TouchableOpacity>
+          <TextLink label="Cancel" onPress={() => router.back()} />
+          <Text style={{ color: colors.textPrimary, fontFamily: 'SpaceGrotesk-Bold', fontSize: 16 }}>Edit Profile</Text>
+          <Button label="Save" size="sm" onPress={handleSave} isLoading={isSaving} />
         </View>
 
         <ScrollView
@@ -323,15 +318,7 @@ export default function ProfileEditScreen() {
                     autoCapitalize="none"
                     style={{ flex: 1, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10, color: colors.textPrimary, fontSize: 14, fontFamily: 'Inter' }}
                   />
-                  <TouchableOpacity
-                    onPress={handleAddTag}
-                    disabled={!tagInput.trim() || isScreeningTag}
-                    style={{ backgroundColor: '#4F6EF7', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10, opacity: tagInput.trim() && !isScreeningTag ? 1 : 0.4 }}
-                  >
-                    <Text style={{ color: '#fff', fontSize: 14, fontFamily: 'Inter-SemiBold' }}>
-                      {isScreeningTag ? 'Checking…' : 'Add'}
-                    </Text>
-                  </TouchableOpacity>
+                  <Button label="Add" size="sm" onPress={handleAddTag} disabled={!tagInput.trim()} isLoading={isScreeningTag} />
                 </View>
               )}
               <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 8 }}>

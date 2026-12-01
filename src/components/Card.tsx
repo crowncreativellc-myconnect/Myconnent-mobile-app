@@ -60,7 +60,7 @@ export function Card({
           colors={colors.gradientElevated}
           start={{ x: 0, y: 0 }}
           end={{ x: 0, y: 1 }}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         <View
           style={{

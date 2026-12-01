@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, Animated, Alert } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar } from './Avatar';
@@ -9,6 +9,7 @@ import { cn, formatRelativeTime, formatSkillTag, URGENCY_LABELS, URGENCY_COLORS,
 import { useTheme } from '../hooks/useTheme';
 import { formatDegreeLabel } from '../lib/degreeMatching';
 import type { MatchDegree, ShoutOut, TrustPathHop } from '../types';
+import { Button } from './Button';
 
 const URGENCY_GRADIENTS: Record<string, readonly [string, string]> = {
   asap: ['#FF6B6B', '#EF4444'],
@@ -316,27 +317,10 @@ export function ShoutCard({
               </View>
 
               {isMatched && onAccept && shout.status === 'active' && !shout.chat?.is_active && (
-                <TouchableOpacity
-                  onPress={() => onAccept(shout.id)}
-                  className="bg-brand-accent rounded-xl px-4 py-1.5"
-                >
-                  <Text className="text-white text-sm font-semibold">Respond</Text>
-                </TouchableOpacity>
+                <Button label="Respond" size="sm" onPress={() => onAccept(shout.id)} />
               )}
               {shout.chat?.is_active && onOpenChat && (
-                <TouchableOpacity
-                  onPress={() => onOpenChat(shout.id)}
-                  style={{
-                    backgroundColor: '#4F6EF7',
-                    borderRadius: 12,
-                    paddingHorizontal: 14,
-                    paddingVertical: 6,
-                  }}
-                >
-                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontFamily: 'Inter-SemiBold' }}>
-                    {isOwner ? 'Open Chat' : 'Continue Chat'}
-                  </Text>
-                </TouchableOpacity>
+                <Button label={isOwner ? 'Open Chat' : 'Continue Chat'} size="sm" onPress={() => onOpenChat(shout.id)} />
               )}
             </View>
 

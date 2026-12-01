@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import { useRef, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert, Animated, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -16,6 +16,7 @@ import { useAuth } from '../../src/hooks/useAuth';
 import { formatSkillTag, formatCompletionRate, formatDate, useReduceMotion } from '../../src/utils';
 import { useTheme } from '../../src/hooks/useTheme';
 import type { ThemeMode } from '../../src/store/themeStore';
+import { TextLink } from '../../src/components/TextLink';
 
 export default function ProfileScreen() {
   const { profile } = useSession();
@@ -48,7 +49,7 @@ export default function ProfileScreen() {
         style: 'destructive',
         onPress: async () => {
           await signOut();
-          router.replace('/(auth)/login');
+          router.replace('/(auth)/welcome');
         },
       },
     ]);
@@ -76,9 +77,7 @@ export default function ProfileScreen() {
         title="Profile"
         titleIcon={<ProfileIcon size={40} active />}
         rightElement={
-          <TouchableOpacity onPress={() => router.push('/(app)/settings')}>
-            <Text style={{ color: '#4F6EF7', fontSize: 16 }}>Settings</Text>
-          </TouchableOpacity>
+          <TextLink label="Settings" onPress={() => router.push('/(app)/settings')} />
         }
       />
 
@@ -111,7 +110,7 @@ export default function ProfileScreen() {
                   size="xl"
                   showTierRing
                 />
-                <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'Inter-Bold', marginTop: 16 }}>
+                <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'SpaceGrotesk-Bold', marginTop: 16 }}>
                   {profile.full_name}
                 </Text>
                 {profile.headline && (
@@ -199,7 +198,7 @@ export default function ProfileScreen() {
 
         {/* Stats grid — glass morphism */}
         <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
-          <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold', fontSize: 18, marginBottom: 12 }}>Activity</Text>
+          <Text style={{ color: colors.textPrimary, fontFamily: 'SpaceGrotesk-Bold', fontSize: 18, marginBottom: 12 }}>Activity</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
             {stats.map((stat) => (
               <View
@@ -228,7 +227,7 @@ export default function ProfileScreen() {
         {/* Skills — staggered entrance */}
         {profile.skill_tags.length > 0 && (
           <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
-            <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold', fontSize: 18, marginBottom: 12 }}>Skills</Text>
+            <Text style={{ color: colors.textPrimary, fontFamily: 'SpaceGrotesk-Bold', fontSize: 18, marginBottom: 12 }}>Skills</Text>
             <Card variant="bordered">
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {profile.skill_tags.map((tag, i) => {
@@ -269,7 +268,7 @@ export default function ProfileScreen() {
 
         {/* Appearance */}
         <View style={{ paddingHorizontal: 20, marginBottom: 24 }}>
-          <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold', fontSize: 18, marginBottom: 12 }}>
+          <Text style={{ color: colors.textPrimary, fontFamily: 'SpaceGrotesk-Bold', fontSize: 18, marginBottom: 12 }}>
             Appearance
           </Text>
           <Card variant="bordered">
@@ -300,9 +299,7 @@ export default function ProfileScreen() {
 
         {/* Sign Out */}
         <View style={{ paddingHorizontal: 20, marginBottom: 24 }}>
-          <TouchableOpacity onPress={handleSignOut} style={{ alignItems: 'center', paddingVertical: 12 }}>
-            <Text style={{ color: '#EF4444', fontSize: 16, fontFamily: 'Inter-SemiBold' }}>Sign Out</Text>
-          </TouchableOpacity>
+          <Button label="Sign Out" variant="danger" onPress={handleSignOut} />
         </View>
       </ScrollView>
     </SafeAreaView>

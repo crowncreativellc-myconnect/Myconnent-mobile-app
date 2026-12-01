@@ -1,12 +1,9 @@
 import { useEffect, useCallback } from 'react';
 import { Session } from '@supabase/supabase-js';
-import * as WebBrowser from 'expo-web-browser';
-import * as Linking from 'expo-linking';
 import { supabase, db } from '../lib/supabase';
 import { useAuthStore } from '../store/authStore';
+import { useCircleStore } from '../store/circleStore';
 import type { UserProfile, ApiResult } from '../types';
-
-WebBrowser.maybeCompleteAuthSession();
 
 export function useAuth() {
   const {
@@ -142,41 +139,69 @@ export function useAuth() {
     [setLoading],
   );
 
-  // ─── Facebook OAuth ─────────────────────────────────────────────────────────
-  const signInWithFacebook = useCallback(async (): Promise<ApiResult<Session>> => {
-    setLoading(true);
-    try {
-      const redirectTo = Linking.createURL('/');
+  // ─── Email code (passwordless) ──────────────────────────────────────────────
+  // Sends a 6-digit code. For new accounts, `fullName` and the invite (token
+  // from a circle invite link, or an 8-char personal code) ride along in
+  // raw_user_meta_data for handle_new_user() to resolve.
+  // Requires the Supabase "Magic Link" / "Confirm signup" email templates to
+  // include {{ .Token }} — see README.
+  const sendEmailCode = useCallback(
+    async (
+      email: string,
+      opts: {
+        createUser: boolean;
+        fullName?: string;
+        invite?: { kind: 'token' | 'code'; value: string } | null;
+      },
+    ): Promise<ApiResult<null>> => {
+      setLoading(true);
+      try {
+        const data: Record<string, string> = {};
+        if (opts.fullName) data.full_name = opts.fullName.trim();
+        if (opts.invite?.kind === 'token') data.invite_token = opts.invite.value;
+        if (opts.invite?.kind === 'code') data.invited_by_code = opts.invite.value;
 
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'facebook',
-        options: {
-          redirectTo,
-          skipBrowserRedirect: true,
-        },
-      });
-
-      if (error) throw error;
-      if (!data.url) throw new Error('No OAuth URL returned from Supabase');
-
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-
-      if (result.type !== 'success') {
-        return { data: null, error: { message: 'Facebook sign-in was cancelled' } };
+        const { error } = await supabase.auth.signInWithOtp({
+          email: email.trim().toLowerCase(),
+          options: { shouldCreateUser: opts.createUser, data },
+        });
+        if (error) throw error;
+        return { data: null, error: null };
+      } catch (err) {
+        let message = err instanceof Error ? err.message : 'Could not send the code';
+        if (/signups? not allowed/i.test(message)) {
+          message = 'No account found for that email. Tap "Get started" to create one.';
+        }
+        return { data: null, error: { message } };
+      } finally {
+        setLoading(false);
       }
+    },
+    [setLoading],
+  );
 
-      const { data: sessionData, error: sessionError } =
-        await supabase.auth.exchangeCodeForSession(result.url);
-
-      if (sessionError) throw sessionError;
-      return { data: sessionData.session!, error: null };
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Facebook sign-in failed';
-      return { data: null, error: { message } };
-    } finally {
-      setLoading(false);
-    }
-  }, [setLoading]);
+  const verifyEmailCode = useCallback(
+    async (email: string, code: string): Promise<ApiResult<Session>> => {
+      setLoading(true);
+      try {
+        const { data, error } = await supabase.auth.verifyOtp({
+          email: email.trim().toLowerCase(),
+          token: code.trim(),
+          type: 'email',
+        });
+        if (error) throw error;
+        if (!data.session) throw new Error('That code didn\'t work. Try again.');
+        return { data: data.session, error: null };
+      } catch (err) {
+        let message = err instanceof Error ? err.message : 'Verification failed';
+        if (/expired|invalid/i.test(message)) message = 'That code is wrong or has expired. Check it or send a new one.';
+        return { data: null, error: { message } };
+      } finally {
+        setLoading(false);
+      }
+    },
+    [setLoading],
+  );
 
   // ─── Sign Out ───────────────────────────────────────────────────────────────
   const signOut = useCallback(async (): Promise<void> => {
@@ -184,6 +209,25 @@ export function useAuth() {
     try {
       await supabase.auth.signOut();
       clearAuth();
+      useCircleStore.getState().reset();
+    } finally {
+      setLoading(false);
+    }
+  }, [clearAuth, setLoading]);
+
+  // ─── Delete Account ─────────────────────────────────────────────────────────
+  // Server deletes the auth user (cascading to all profile data), then we
+  // clear the local session. signOut's server call may 401 once the user is
+  // gone; supabase-js still clears the local session in that case.
+  const deleteAccount = useCallback(async (): Promise<ApiResult<null>> => {
+    setLoading(true);
+    try {
+      const { error } = await supabase.functions.invoke('delete-account', { body: {} });
+      if (error) return { data: null, error: { message: 'Could not delete your account. Please try again or contact support.' } };
+      await supabase.auth.signOut({ scope: 'local' });
+      clearAuth();
+      useCircleStore.getState().reset();
+      return { data: null, error: null };
     } finally {
       setLoading(false);
     }
@@ -216,8 +260,10 @@ export function useAuth() {
     isAuthenticated: session !== null,
     signIn,
     signUp,
-    signInWithFacebook,
+    sendEmailCode,
+    verifyEmailCode,
     signOut,
+    deleteAccount,
     resetPassword,
     refreshProfile: () => session?.user?.id ? fetchProfile(session.user.id) : Promise.resolve({ data: null, error: { message: 'No session' } }),
   };
