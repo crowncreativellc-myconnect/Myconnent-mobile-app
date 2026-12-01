@@ -1,6 +1,6 @@
 import { useEffect, useCallback } from 'react';
 import { Session } from '@supabase/supabase-js';
-import { supabase, db } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { useAuthStore } from '../store/authStore';
 import { useCircleStore } from '../store/circleStore';
 import type { UserProfile, ApiResult } from '../types';
@@ -22,13 +22,12 @@ export function useAuth() {
   const fetchProfile = useCallback(
     async (userId: string): Promise<ApiResult<UserProfile>> => {
       try {
-        const { data, error } = await db
-          .profiles()
-          .select('*')
-          .eq('id', userId)
-          .single();
+        // Own full row (incl. email and private settings). Other people's
+        // profiles are readable only via PUBLIC_PROFILE_COLUMNS.
+        const { data, error } = await supabase.rpc('get_my_profile').single();
 
         if (error) throw error;
+        if ((data as UserProfile | null)?.id !== userId) throw new Error('Profile not found');
         setProfile(data as UserProfile);
         return { data: data as UserProfile, error: null };
       } catch (err) {

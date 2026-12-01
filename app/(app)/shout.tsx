@@ -22,7 +22,7 @@ import { useTheme } from '../../src/hooks/useTheme';
 import { useVisibleTrustScores } from '../../src/hooks/useVisibleTrustScores';
 import { ShoutIcon } from '../../src/components/ShoutIcon';
 import { formatDegreeLabel } from '../../src/lib/degreeMatching';
-import { db } from '../../src/lib/supabase';
+import { db, PUBLIC_PROFILE_COLUMNS } from '../../src/lib/supabase';
 import type { DegreeExpansionResult, ShoutParseResult, UserProfile } from '../../src/types';
 import { TextLink } from '../../src/components/TextLink';
 
@@ -205,7 +205,7 @@ export default function ShoutScreen() {
     (async () => {
       try {
         const ids = matches.map((m) => m.matched_user_id);
-        const { data, error } = await db.profiles().select('*').in('id', ids);
+        const { data, error } = await db.profiles().select(PUBLIC_PROFILE_COLUMNS).in('id', ids);
         if (error || !data || cancelled) return;
         const profileById = new Map<string, UserProfile>(
           (data as UserProfile[]).map((p) => [p.id, p]),

@@ -18,7 +18,7 @@ import { useSession } from '../../src/hooks/useSession';
 import { useAuthStore } from '../../src/store/authStore';
 import { useShoutStore } from '../../src/store/shoutStore';
 import { useTheme } from '../../src/hooks/useTheme';
-import { db } from '../../src/lib/supabase';
+import { db, PUBLIC_PROFILE_COLUMNS } from '../../src/lib/supabase';
 import { useAvatarUpload } from '../../src/hooks/useAvatarUpload';
 import { useModeration } from '../../src/hooks/useModeration';
 import { formatSkillTag } from '../../src/utils';
@@ -188,7 +188,7 @@ export default function ProfileEditScreen() {
         .profiles()
         .update(updates)
         .eq('id', profile.id)
-        .select()
+        .select(PUBLIC_PROFILE_COLUMNS)
         .single();
 
       if (error) throw error;

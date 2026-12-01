@@ -15,7 +15,7 @@ import { FeedbackChannel } from '../../src/components/FeedbackChannel';
 import { LoadingSpinner } from '../../src/components/LoadingSpinner';
 import { useSession } from '../../src/hooks/useSession';
 import { useApproval } from '../../src/hooks/useApproval';
-import { supabase } from '../../src/lib/supabase';
+import { supabase, PUBLIC_PROFILE_COLUMNS } from '../../src/lib/supabase';
 import type {
   ShoutOut,
   ConnectionApproval,
@@ -128,7 +128,7 @@ export default function ShoutDetailScreen() {
       try {
         const { data: shoutData } = await supabase
           .from('shouts')
-          .select('*, author:profiles!shouts_author_id_fkey(*)')
+          .select(`*, author:profiles!shouts_author_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
           .eq('id', shoutId)
           .single();
 
@@ -166,7 +166,7 @@ export default function ShoutDetailScreen() {
         const participantIds = [loadedShout.author_id, ...loadedShout.matched_user_ids];
         const { data: profilesData } = await supabase
           .from('profiles')
-          .select('id, full_name, email, headline, avatar_url, trust_tier, trust_score')
+          .select('id, full_name, headline, avatar_url, trust_tier, trust_score')
           .in('id', participantIds);
 
         if (!cancelled && profilesData) {

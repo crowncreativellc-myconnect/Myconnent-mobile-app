@@ -13,7 +13,7 @@ import { TrustBadge } from '../../src/components/TrustBadge';
 import { KonnectPointsBadge } from '../../src/components/KonnectPointsBadge';
 import { Button } from '../../src/components/Button';
 import { LoadingSpinner } from '../../src/components/LoadingSpinner';
-import { db } from '../../src/lib/supabase';
+import { db, PUBLIC_PROFILE_COLUMNS } from '../../src/lib/supabase';
 import { useSession } from '../../src/hooks/useSession';
 import { useTheme } from '../../src/hooks/useTheme';
 import { useVisibleTrustScores } from '../../src/hooks/useVisibleTrustScores';
@@ -40,7 +40,7 @@ export default function ConnectionDetailScreen() {
 
     setIsLoading(true);
     db.profiles()
-      .select('*')
+      .select(PUBLIC_PROFILE_COLUMNS)
       .eq('id', id)
       .single()
       .then(({ data, error: fetchError }) => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db } from '../lib/supabase';
+import { db, PUBLIC_PROFILE_COLUMNS } from '../lib/supabase';
 import { useSession } from './useSession';
 import type { UserProfile } from '../types';
 
@@ -46,7 +46,7 @@ export function useConnections() {
 
     const { data: profiles, error: profileError } = await db
       .profiles()
-      .select('*')
+      .select(PUBLIC_PROFILE_COLUMNS)
       .in('id', otherIds)
       .order('full_name', { ascending: true });
 

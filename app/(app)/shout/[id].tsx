@@ -13,7 +13,7 @@ import { TrustBadge } from '../../../src/components/TrustBadge';
 import { TrustPathCard } from '../../../src/components/TrustPathCard';
 import { Button } from '../../../src/components/Button';
 import { LoadingSpinner } from '../../../src/components/LoadingSpinner';
-import { db } from '../../../src/lib/supabase';
+import { db, PUBLIC_PROFILE_COLUMNS } from '../../../src/lib/supabase';
 import { useSession } from '../../../src/hooks/useSession';
 import { useVisibleTrustScores } from '../../../src/hooks/useVisibleTrustScores';
 import { useShoutStore } from '../../../src/store/shoutStore';
@@ -74,7 +74,7 @@ export default function ShoutDetailScreen() {
     try {
       const { data, error: fetchError } = await db
         .shouts()
-        .select('*, author:profiles!shouts_author_id_fkey(*)')
+        .select(`*, author:profiles!shouts_author_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
         .eq('id', id)
         .single();
 
@@ -87,7 +87,7 @@ export default function ShoutDetailScreen() {
       if (fetchedShout.matched_user_ids?.length > 0) {
         const { data: profiles } = await db
           .profiles()
-          .select('*')
+          .select(PUBLIC_PROFILE_COLUMNS)
           .in('id', fetchedShout.matched_user_ids);
 
         setMatchedUsers((profiles as UserProfile[]) ?? []);

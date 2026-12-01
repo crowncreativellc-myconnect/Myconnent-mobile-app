@@ -113,10 +113,11 @@ export function useApproval() {
 
       const { requester_id, matched_user_id } = approval as ApprovalRow;
 
-      const { data: profiles, error: profilesError } = await supabase
-        .from('profiles')
-        .select('id, full_name, email, headline, avatar_url, trust_tier, trust_score')
-        .in('id', [requester_id, matched_user_id]);
+      // Emails are private: get_contact_cards returns both cards only to the
+      // two participants, and only once both have approved.
+      const { data: profiles, error: profilesError } = await supabase.rpc('get_contact_cards', {
+        p_shout_id: shoutId,
+      });
 
       if (profilesError || !profiles || profiles.length < 2) {
         throw new Error(profilesError?.message ?? 'Profiles not found');

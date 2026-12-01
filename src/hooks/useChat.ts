@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { supabase, invokeEdgeFunction } from '../lib/supabase';
+import { supabase, invokeEdgeFunction, PUBLIC_PROFILE_COLUMNS } from '../lib/supabase';
 import { runLocalModeration, normaliseInput, getSuggestion } from '../utils/moderationPatterns';
 import { useSession } from './useSession';
 import type {
@@ -9,6 +9,7 @@ import type {
   ChatReportReason,
   ModerationResult,
   ApiResult,
+  UserProfile,
 } from '../types';
 
 export function useChat() {
@@ -28,7 +29,7 @@ export function useChat() {
         const { data, error } = await supabase
           .from('chats')
           .select(
-            `*, messages:chat_messages(*, sender:profiles(*)), shout:shouts(*)`
+            `*, messages:chat_messages(*, sender:profiles(${PUBLIC_PROFILE_COLUMNS})), shout:shouts(*)`
           )
           .eq('shout_id', shoutId)
           .order('created_at', { referencedTable: 'chat_messages', ascending: true })
@@ -39,13 +40,13 @@ export function useChat() {
 
         // Fetch participants separately (UUID array → profiles join isn't natively supported)
         const participantIds: string[] = data.participant_ids ?? [];
-        let participants = [];
+        let participants: UserProfile[] = [];
         if (participantIds.length > 0) {
           const { data: pData } = await supabase
             .from('profiles')
-            .select('*')
+            .select(PUBLIC_PROFILE_COLUMNS)
             .in('id', participantIds);
-          participants = pData ?? [];
+          participants = (pData ?? []) as UserProfile[];
         }
 
         const enriched: Chat = { ...data, participants, messages: data.messages ?? [] };
@@ -126,7 +127,7 @@ export function useChat() {
         const { data, error } = await supabase
           .from('chat_messages')
           .insert({ chat_id: chatId, sender_id: profile.id, body: body.trim() })
-          .select('*, sender:profiles(*)')
+          .select(`*, sender:profiles(${PUBLIC_PROFILE_COLUMNS})`)
           .single();
 
         if (error) return { data: null, error: { message: error.message } };

@@ -6,7 +6,8 @@ export type UserStatus = 'active' | 'inactive' | 'suspended';
 
 export interface UserProfile {
   id: string;
-  email: string;
+  /** Only present on your own profile (get_my_profile); private to others. */
+  email?: string;
   full_name: string;
   avatar_url: string | null;
   headline: string | null;
