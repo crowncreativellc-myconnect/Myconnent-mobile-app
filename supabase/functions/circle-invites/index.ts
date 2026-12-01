@@ -39,7 +39,9 @@ interface InviteRow {
   id: string;
   inviter_id: string;
   invitee_name: string;
-  invitee_email: string;
+  invitee_email: string | null;
+  invitee_phone?: string | null;
+  channel?: 'email' | 'sms';
   token: string;
   status: string;
   invited_at: string | null;
@@ -176,6 +178,8 @@ serve(async (req: Request) => {
         .in('id', ids)
         .eq('inviter_id', userId)
         .eq('status', 'draft')
+        // Phone-only people are texted from the inviter's own phone instead.
+        .not('invitee_email', 'is', null)
         .select('*');
       if (claimErr) throw claimErr;
 
@@ -186,7 +190,7 @@ serve(async (req: Request) => {
         const text = renderMessage(message, link);
         try {
           await sendEmail(
-            inv.invitee_email,
+            inv.invitee_email!,
             `${inviterName} added you to their Circle of Trust`,
             text,
             toHtml(text, link, inviterName),
@@ -220,6 +224,9 @@ serve(async (req: Request) => {
         .eq('inviter_id', userId)
         .maybeSingle();
       if (!before) throw new HttpError(404, 'Invite not found');
+      if (!before.invitee_email || before.channel === 'sms') {
+        throw new HttpError(400, 'This person was invited by text. Nudge them from your phone instead.');
+      }
 
       // Atomic limit check + record (pending, ≥24h since last email, < 3 nudges).
       const { data: claimedRows, error: claimErr } = await admin.rpc('claim_circle_nudge', {
@@ -240,7 +247,7 @@ serve(async (req: Request) => {
         `to their Circle of Trust on MyKonnect and would love for you to join.\n\nJoin here: ${link}`;
       try {
         await sendEmail(
-          inv.invitee_email,
+          inv.invitee_email!,
           `Reminder: ${firstName(inviterName)} is waiting for you on MyKonnect`,
           text,
           toHtml(text, link, inviterName),

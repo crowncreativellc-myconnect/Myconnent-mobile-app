@@ -28,10 +28,10 @@ export default function CircleIntroScreen() {
     }
     Alert.alert(
       'No access to contacts',
-      'You can still add people by email. To pick from your contacts, allow access in Settings.',
+      'You can still add people by email or phone number. To pick from your contacts, allow access in Settings.',
       [
         { text: 'Not now', style: 'cancel' },
-        { text: 'Add by email', onPress: addByEmail },
+        { text: 'Add manually', onPress: addByEmail },
         ...(canAskAgain ? [] : [{ text: 'Open Settings', onPress: () => void Linking.openSettings() }]),
       ],
     );
@@ -48,7 +48,7 @@ export default function CircleIntroScreen() {
       footer={
         <>
           <Button label="Choose from my contacts" onPress={chooseFromContacts} isLoading={isAsking} fullWidth size="lg" />
-          <Button label="Add someone by email" variant="secondary" onPress={addByEmail} fullWidth size="lg" />
+          <Button label="Add by email or phone" variant="secondary" onPress={addByEmail} fullWidth size="lg" />
           {isFirstRun && <TextLink label="I'll do this later" onPress={() => void finish({ circleStarted: false })} />}
         </>
       }
@@ -89,12 +89,12 @@ export default function CircleIntroScreen() {
       >
         <Point emoji="👥" title="Start with 3–5 people" body="Friends, colleagues, anyone you'd trust with a recommendation." />
         <Point emoji="✏️" title="Change it anytime" body="Add or remove anyone whenever you like." />
-        <Point emoji="✉️" title="They don't need the app yet" body="We'll email them an invite, but only when you tap Send." />
+        <Point emoji="💬" title="They don't need the app yet" body="Text them from your phone or let us email them. Nothing goes out until you tap Send." />
       </View>
 
       <Text style={{ color: colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 16 }}>
-        If you choose from your contacts, we also save scrambled (hashed) versions of their emails and phone numbers to
-        find people you both know. The real details never leave your phone.
+        If you choose from your contacts, we save scrambled (hashed) versions of their emails and phone numbers to find
+        people you both know. We only store a real email or number for the people you pick to invite.
       </Text>
     </OnboardingScreen>
   );

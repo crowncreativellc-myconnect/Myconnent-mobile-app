@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { View, Text, Share, Alert } from 'react-native';
+import { View, Text, Share, Alert, TouchableOpacity } from 'react-native';
 import { Button } from '../../src/components/Button';
 import { Input } from '../../src/components/Input';
 import { StepProgress } from '../../src/components/StepProgress';
@@ -13,15 +13,26 @@ import {
   DEFAULT_INVITE_MESSAGE,
   INVITE_LINK_PLACEHOLDER,
   MAX_INVITE_MESSAGE_LENGTH,
+  inviteContactLabel,
   validateInviteMessage,
+  type CircleInvite,
 } from '../../src/lib/circleInvites';
 
-// Screen 5: editable invite message, sent by email from our server — only
-// when the user taps "Send N invites".
+type Method = 'text' | 'email';
+
+function namesLine(people: CircleInvite[]): string {
+  const names = people.map((p) => p.invitee_name);
+  return names.length <= 3 ? names.join(', ') : `${names.length} people`;
+}
+
+// Screen 5: editable invite message. Sent only when the user taps Send:
+// texted from their own phone (one Messages composer per person) or emailed
+// from our server. People with only a phone are always texted, and people
+// with only an email are always emailed.
 export default function SendInvitesScreen() {
   const { colors } = useTheme();
   const { profile } = useSession();
-  const { invites, sendInvites } = useCircle();
+  const { invites, sendInvites, textInvites } = useCircle();
   const { isFirstRun, finish } = useFinishOnboarding();
   const idsToSend = useCircleStore((s) => s.idsToSend);
 
@@ -34,6 +45,14 @@ export default function SendInvitesScreen() {
     [invites, idsToSend],
   );
   const n = recipients.length;
+  const anyPhone = recipients.some((r) => r.invitee_phone);
+  const anyEmail = recipients.some((r) => r.invitee_email);
+  const [method, setMethod] = useState<Method>(anyPhone ? 'text' : 'email');
+
+  // Who goes which way, given the chosen method and what we have for each person.
+  const byText = (r: CircleInvite) => !!r.invitee_phone && (method === 'text' || !r.invitee_email);
+  const textGroup = recipients.filter(byText);
+  const emailGroup = recipients.filter((r) => !byText(r));
 
   async function handleSend() {
     const problem = validateInviteMessage(message);
@@ -43,45 +62,58 @@ export default function SendInvitesScreen() {
     }
     setError(null);
     setIsSending(true);
-    const result = await sendInvites(recipients.map((r) => r.id), message);
+
+    const emailed: CircleInvite[] = [];
+    const emailFailed: CircleInvite[] = [];
+    const texted: CircleInvite[] = [];
+    const notTexted: CircleInvite[] = [];
+    const problems: string[] = [];
+
+    // Emails first: they go out instantly, then the Messages composers open.
+    if (emailGroup.length > 0) {
+      const result = await sendInvites(emailGroup.map((r) => r.id), message);
+      if (result.error || !result.data) {
+        problems.push(result.error?.message ?? 'Something went wrong sending your emails.');
+        emailFailed.push(...emailGroup);
+      } else {
+        emailed.push(...emailGroup.filter((r) => result.data!.sent.includes(r.id)));
+        emailFailed.push(...emailGroup.filter((r) => result.data!.failed.some((f) => f.id === r.id)));
+      }
+    }
+
+    if (textGroup.length > 0) {
+      const result = await textInvites(textGroup, message);
+      if (result.error || !result.data) {
+        problems.push(result.error?.message ?? 'Something went wrong opening Messages.');
+        notTexted.push(...textGroup);
+      } else {
+        texted.push(...textGroup.filter((r) => result.data!.texted.includes(r.id)));
+        notTexted.push(...textGroup.filter((r) => result.data!.cancelled.includes(r.id)));
+      }
+    }
     setIsSending(false);
 
-    if (result.error || !result.data) {
-      setError(result.error?.message ?? 'Something went wrong sending your invites.');
+    const done = emailed.length + texted.length;
+    if (done === 0) {
+      setError(problems[0] ?? 'No invites were sent. Nothing is lost — try again when you\'re ready.');
       return;
     }
-    const { sent, failed } = result.data;
-    if (sent.length === 0) {
-      setError(
-        failed.length > 0
-          ? 'We couldn\'t send your invites. Check your connection and try again.'
-          : 'These invites were already sent.',
-      );
-      return;
-    }
-    const sentNames = recipients.filter((r) => sent.includes(r.id)).map((r) => r.invitee_name);
-    const sentLine =
-      sentNames.length > 0 && sentNames.length <= 3
-        ? `We emailed ${sentNames.join(', ')}.`
-        : `We emailed ${sent.length} ${sent.length === 1 ? 'person' : 'people'}.`;
-    const nudgeLine =
-      'You\'ll see them in your Circle of Trust on Home. If someone hasn\'t joined after a day, tap Nudge to send a friendly reminder.';
-    const goHome = () => void finish({ circleStarted: isFirstRun });
 
-    if (failed.length > 0) {
-      const names = recipients.filter((r) => failed.some((f) => f.id === r.id)).map((r) => r.invitee_name);
-      Alert.alert(
-        `${sent.length} ${sent.length === 1 ? 'invite' : 'invites'} sent`,
-        `${sentLine} We couldn't email ${names.join(', ')}. They're still in your circle, and you can invite them from Home.`,
-        [{ text: 'Done', onPress: goHome }],
-        { cancelable: false },
-      );
-      return;
+    const lines: string[] = [];
+    if (texted.length) lines.push(`You texted ${namesLine(texted)}.`);
+    if (emailed.length) lines.push(`We emailed ${namesLine(emailed)}.`);
+    if (notTexted.length) lines.push(`${namesLine(notTexted)} ${notTexted.length === 1 ? 'wasn\'t' : 'weren\'t'} texted.`);
+    if (emailFailed.length) lines.push(`We couldn't email ${namesLine(emailFailed)}.`);
+    if (notTexted.length || emailFailed.length) {
+      lines.push('They\'re still in your circle, and you can invite them from Home.');
+    } else {
+      lines.push('You\'ll see them in your Circle of Trust on Home. If someone hasn\'t joined after a day, tap Nudge to send a friendly reminder.');
     }
+
     Alert.alert(
-      sent.length === 1 ? 'Invite sent ✓' : 'Invites sent ✓',
-      `${sentLine} ${nudgeLine}`,
-      [{ text: 'Done', onPress: goHome }],
+      done === 1 ? 'Invite sent ✓' : `${done} invites sent ✓`,
+      lines.join(' '),
+      [{ text: 'Done', onPress: () => void finish({ circleStarted: isFirstRun }) }],
       { cancelable: false },
     );
   }
@@ -129,8 +161,44 @@ export default function SendInvitesScreen() {
         Send your invites
       </Text>
       <Text style={{ color: colors.textSecondary, fontSize: 15, lineHeight: 22, marginBottom: 20 }}>
-        We'll email each person their own invite link. Nothing is sent until you tap Send.
+        {textGroup.length > 0
+          ? 'Each person gets their own invite link. We\'ll open Messages for each person in turn, and you tap Send. Texts come from your number.'
+          : 'We\'ll email each person their own invite link. Nothing is sent until you tap Send.'}
       </Text>
+
+      {anyPhone && anyEmail && (
+        <View
+          accessibilityRole="radiogroup"
+          style={{ flexDirection: 'row', backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 4, marginBottom: 20 }}
+        >
+          {([
+            ['text', '💬  Text from my phone'],
+            ['email', '✉️  Email from MyKonnect'],
+          ] as const).map(([value, label]) => {
+            const active = method === value;
+            return (
+              <TouchableOpacity
+                key={value}
+                onPress={() => setMethod(value)}
+                disabled={isSending}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: active }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 10,
+                  borderRadius: 10,
+                  alignItems: 'center',
+                  backgroundColor: active ? colors.buttonPrimaryFill : 'transparent',
+                }}
+              >
+                <Text style={{ color: active ? colors.buttonPrimaryText : colors.textSecondary, fontSize: 13, fontFamily: 'Inter-SemiBold' }}>
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
 
       {error && <ErrorBanner message={error} />}
 
@@ -150,8 +218,13 @@ export default function SendInvitesScreen() {
               borderColor: colors.border,
             }}
           >
-            <Text style={{ color: colors.textPrimary, fontSize: 14 }}>{r.invitee_name}</Text>
-            <Text style={{ color: colors.textMuted, fontSize: 11 }}>{r.invitee_email}</Text>
+            <Text style={{ color: colors.textPrimary, fontSize: 14 }}>
+              {byText(r) ? '💬 ' : '✉️ '}
+              {r.invitee_name}
+            </Text>
+            <Text style={{ color: colors.textMuted, fontSize: 11 }}>
+              {byText(r) ? r.invitee_phone : r.invitee_email ?? inviteContactLabel(r)}
+            </Text>
           </View>
         ))}
       </View>

@@ -30,7 +30,7 @@ import { CircleOfTrustCard } from '../../src/components/CircleOfTrustCard';
 import { SetupChecklist, type ChecklistItem } from '../../src/components/SetupChecklist';
 import { useCircle } from '../../src/hooks/useCircle';
 import { useCircleStore } from '../../src/store/circleStore';
-import { CIRCLE_GOAL, getCircleProgress, type CircleInvite } from '../../src/lib/circleInvites';
+import { CIRCLE_GOAL, INVITE_LINK_PLACEHOLDER, getCircleProgress, type CircleInvite } from '../../src/lib/circleInvites';
 import type { ShoutOut } from '../../src/types';
 import { TextLink } from '../../src/components/TextLink';
 
@@ -53,7 +53,7 @@ export default function HomeScreen() {
   const greetingFade = useRef(new Animated.Value(0)).current;
 
   // ─── Circle of Trust ───────────────────────────────────────────────────────
-  const { invites, refresh: refreshCircle, nudge, removeInvite } = useCircle({ live: true });
+  const { invites, refresh: refreshCircle, nudge, textInvites, removeInvite } = useCircle({ live: true });
   const showStartedBanner = useCircleStore((s) => s.showStartedBanner);
   const setShowStartedBanner = useCircleStore((s) => s.setShowStartedBanner);
   const setIdsToSend = useCircleStore((s) => s.setIdsToSend);
@@ -71,6 +71,16 @@ export default function HomeScreen() {
 
   const handleNudge = useCallback(
     async (invite: CircleInvite) => {
+      // Texted invites get their reminder by text too, from the user's phone.
+      if (invite.channel === 'sms' && invite.invitee_phone) {
+        const reminder =
+          `Hi ${invite.invitee_name.split(/\s+/)[0]}, just a friendly reminder: I added you to my Circle of Trust ` +
+          `on MyKonnect and would love for you to join. ${INVITE_LINK_PLACEHOLDER}`;
+        const result = await textInvites([invite], reminder);
+        if (result.error) Alert.alert('Couldn\'t open Messages', result.error.message);
+        void refreshCircle();
+        return;
+      }
       const result = await nudge(invite.id);
       if (result.error) {
         Alert.alert('Couldn\'t send nudge', result.error.message);
@@ -84,7 +94,7 @@ export default function HomeScreen() {
         void refreshCircle();
       }
     },
-    [nudge, refreshCircle],
+    [nudge, textInvites, refreshCircle],
   );
 
   const handleRemove = useCallback(

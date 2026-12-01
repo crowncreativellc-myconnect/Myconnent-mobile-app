@@ -8,4 +8,6 @@ export const LINKS = {
   terms: clean(process.env.EXPO_PUBLIC_TERMS_URL),
   helpCenter: clean(process.env.EXPO_PUBLIC_HELP_URL),
   supportEmail: clean(process.env.EXPO_PUBLIC_SUPPORT_EMAIL),
+  /** Where invitees get the app: TestFlight public link in beta, App Store URL later. */
+  appDownload: clean(process.env.EXPO_PUBLIC_APP_DOWNLOAD_URL),
 } as const;

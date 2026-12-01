@@ -14,15 +14,27 @@ import { useCircle } from '../../src/hooks/useCircle';
 import { useFinishOnboarding } from '../../src/hooks/useFinishOnboarding';
 import { useCircleStore } from '../../src/store/circleStore';
 import { uploadContactHashes } from '../../src/lib/contactUpload';
-import { CIRCLE_GOAL, isValidEmail, normalizeEmail, type CirclePerson } from '../../src/lib/circleInvites';
+import {
+  CIRCLE_GOAL,
+  contactKeys,
+  isValidEmail,
+  isValidPhone,
+  normalizeEmail,
+  normalizePhone,
+  personKey,
+  type CirclePerson,
+} from '../../src/lib/circleInvites';
 
 interface ContactRow {
   key: string;
   name: string;
-  email: string;
+  email?: string;
+  phone?: string;
 }
 
-// Screen 4: searchable contact list with checkboxes + manual add by email.
+const MOBILE_LABEL = /mobile|iphone|cell/i;
+
+// Screen 4: searchable contact list with checkboxes + manual add by email or phone.
 // Selected people show as chips at the top. Nothing is sent from here.
 export default function PickPeopleScreen() {
   const { source } = useLocalSearchParams<{ source?: string }>();
@@ -38,12 +50,12 @@ export default function PickPeopleScreen() {
   const setIdsToSend = useCircleStore((s) => s.setIdsToSend);
 
   const [contacts, setContacts] = useState<ContactRow[]>([]);
-  const [withoutEmail, setWithoutEmail] = useState(0);
+  const [unreachable, setUnreachable] = useState(0);
   const [isLoadingContacts, setIsLoadingContacts] = useState(fromContacts);
   const [query, setQuery] = useState('');
   const [showManual, setShowManual] = useState(!fromContacts);
   const [manualName, setManualName] = useState('');
-  const [manualEmail, setManualEmail] = useState('');
+  const [manualContact, setManualContact] = useState('');
   const [manualError, setManualError] = useState<string | undefined>();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,21 +73,29 @@ export default function PickPeopleScreen() {
         });
         if (cancelled) return;
         const rows: ContactRow[] = [];
-        let noEmail = 0;
+        let noContact = 0;
         const allEmails: string[] = [];
         const allPhones: string[] = [];
         for (const c of data) {
           for (const e of c.emails ?? []) if (e.email) allEmails.push(e.email);
           for (const p of c.phoneNumbers ?? []) if (p.number) allPhones.push(p.number);
           const email = c.emails?.find((e) => e.email && isValidEmail(e.email))?.email;
-          if (!email) {
-            noEmail++;
+          const validPhones = (c.phoneNumbers ?? []).filter((p) => p.number && isValidPhone(p.number));
+          const phone = (validPhones.find((p) => MOBILE_LABEL.test(p.label ?? '')) ?? validPhones[0])?.number;
+          if (!email && !phone) {
+            noContact++;
             continue;
           }
-          rows.push({ key: c.id ?? `${c.name}-${email}`, name: c.name || email, email: normalizeEmail(email) });
+          const row: ContactRow = {
+            key: c.id ?? `${c.name}-${email ?? phone}`,
+            name: c.name || email || phone!,
+            email: email ? normalizeEmail(email) : undefined,
+            phone: phone ? normalizePhone(phone) : undefined,
+          };
+          rows.push(row);
         }
         setContacts(rows);
-        setWithoutEmail(noEmail);
+        setUnreachable(noContact);
         // Keep silent 2nd-degree matching working (hashes only; disclosed on the previous screen).
         if (userId) void uploadContactHashes(userId, { emails: allEmails, phones: allPhones });
       } catch (err) {
@@ -89,21 +109,35 @@ export default function PickPeopleScreen() {
     };
   }, [fromContacts, userId]);
 
-  const inCircle = useMemo(() => new Set(invites.map((i) => i.invitee_email)), [invites]);
-  const selectedEmails = useMemo(() => new Set(selection.map((p) => p.email)), [selection]);
+  // Matched on email AND phone, so someone invited by email shows as already
+  // in the circle even when their contact card is picked by phone.
+  const inCircleKeys = useMemo(
+    () => new Set(invites.flatMap((i) => contactKeys({ email: i.invitee_email, phone: i.invitee_phone }))),
+    [invites],
+  );
+  const selectedKeys = useMemo(() => new Set(selection.flatMap((p) => contactKeys(p))), [selection]);
+  const isInCircle = (p: { email?: string; phone?: string }) => contactKeys(p).some((k) => inCircleKeys.has(k));
+  const isSelected = (p: { email?: string; phone?: string }) => contactKeys(p).some((k) => selectedKeys.has(k));
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return contacts;
-    return contacts.filter((c) => c.name.toLowerCase().includes(q) || c.email.includes(q));
+    const qDigits = q.replace(/\D+/g, '');
+    return contacts.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.email?.includes(q) ?? false) ||
+        (qDigits.length >= 3 && (c.phone?.includes(qDigits) ?? false)),
+    );
   }, [contacts, query]);
 
   function toggle(person: CirclePerson) {
-    setSelection(
-      selectedEmails.has(person.email)
-        ? selection.filter((p) => p.email !== person.email)
-        : [...selection, person],
-    );
+    if (isSelected(person)) {
+      const keys = new Set(contactKeys(person));
+      setSelection(selection.filter((p) => !contactKeys(p).some((k) => keys.has(k))));
+    } else {
+      setSelection([...selection, person]);
+    }
   }
 
   async function chooseFromContacts() {
@@ -126,23 +160,32 @@ export default function PickPeopleScreen() {
   }
 
   function addManual() {
-    const email = normalizeEmail(manualEmail);
-    if (!isValidEmail(email)) {
-      setManualError('Enter a valid email address');
+    const raw = manualContact.trim();
+    let person: CirclePerson;
+    if (raw.includes('@')) {
+      if (!isValidEmail(raw)) {
+        setManualError('Enter a valid email address');
+        return;
+      }
+      person = { name: '', email: normalizeEmail(raw) };
+    } else if (isValidPhone(raw)) {
+      person = { name: '', phone: normalizePhone(raw) };
+    } else {
+      setManualError('Enter an email address or a mobile number');
       return;
     }
-    if (inCircle.has(email)) {
+    if (isInCircle(person)) {
       setManualError('They\'re already in your circle');
       return;
     }
     setManualError(undefined);
-    const name = manualName.trim() || email;
-    if (!selectedEmails.has(email)) {
-      setSelection([...selection, { name, email }]);
+    person.name = manualName.trim() || person.email || person.phone!;
+    if (!isSelected(person)) {
+      setSelection([...selection, person]);
     }
-    setJustAdded(name);
+    setJustAdded(person.name);
     setManualName('');
-    setManualEmail('');
+    setManualContact('');
   }
 
   async function handleContinue() {
@@ -190,7 +233,7 @@ export default function PickPeopleScreen() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
           {selection.map((p) => (
             <TouchableOpacity
-              key={p.email}
+              key={personKey(p)}
               onPress={() => toggle(p)}
               accessibilityRole="button"
               accessibilityLabel={`Remove ${p.name}`}
@@ -229,10 +272,10 @@ export default function PickPeopleScreen() {
         >
           <Input label="Name" value={manualName} onChangeText={setManualName} placeholder="Sam Rivera" autoCapitalize="words" />
           <Input
-            label="Email"
-            value={manualEmail}
-            onChangeText={setManualEmail}
-            placeholder="sam@example.com"
+            label="Email or mobile number"
+            value={manualContact}
+            onChangeText={setManualContact}
+            placeholder="sam@example.com or (555) 123-4567"
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
@@ -268,7 +311,7 @@ export default function PickPeopleScreen() {
         </View>
       ) : (
         <View style={{ marginBottom: 12 }}>
-          <Button label="+ Add someone by email" variant="secondary" size="md" onPress={() => setShowManual(true)} fullWidth />
+          <Button label="+ Add someone by email or phone" variant="secondary" size="md" onPress={() => setShowManual(true)} fullWidth />
         </View>
       )}
 
@@ -283,10 +326,10 @@ export default function PickPeopleScreen() {
             clearButtonMode="while-editing"
             accessibilityLabel="Search contacts"
           />
-          {withoutEmail > 0 && (
+          {unreachable > 0 && (
             <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 8 }}>
-              {withoutEmail} {withoutEmail === 1 ? 'contact has' : 'contacts have'} no email address, so{' '}
-              {withoutEmail === 1 ? 'isn\'t' : 'aren\'t'} listed. Add them by email above.
+              {unreachable} {unreachable === 1 ? 'contact has' : 'contacts have'} no email or phone number, so{' '}
+              {unreachable === 1 ? 'isn\'t' : 'aren\'t'} listed.
             </Text>
           )}
           <View style={{ height: 8 }} />
@@ -323,21 +366,22 @@ export default function PickPeopleScreen() {
               <LoadingSpinner label="Loading contacts…" />
             ) : (
               <Text style={{ color: colors.textMuted, fontSize: 14, textAlign: 'center', marginTop: 24 }}>
-                {query ? 'No matches.' : 'No contacts with an email address.'}
+                {query ? 'No matches.' : 'No contacts with an email or phone number.'}
               </Text>
             )
           ) : undefined
         }
         renderItem={({ item }) => {
-          const already = inCircle.has(item.email);
-          const checked = already || selectedEmails.has(item.email);
+          const already = isInCircle(item);
+          const checked = already || isSelected(item);
+          const detail = [item.email, item.phone].filter(Boolean).join(' · ');
           return (
             <TouchableOpacity
-              onPress={() => !already && toggle({ name: item.name, email: item.email })}
+              onPress={() => !already && toggle({ name: item.name, email: item.email, phone: item.phone })}
               disabled={already}
               accessibilityRole="checkbox"
               accessibilityState={{ checked, disabled: already }}
-              accessibilityLabel={`${item.name}, ${item.email}${already ? ', already in your circle' : ''}`}
+              accessibilityLabel={`${item.name}, ${detail}${already ? ', already in your circle' : ''}`}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -353,7 +397,7 @@ export default function PickPeopleScreen() {
                   {item.name}
                 </Text>
                 <Text style={{ color: colors.textMuted, fontSize: 12 }} numberOfLines={1}>
-                  {already ? 'Already in your circle' : item.email}
+                  {already ? 'Already in your circle' : detail}
                 </Text>
               </View>
               <View

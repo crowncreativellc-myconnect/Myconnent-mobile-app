@@ -4,6 +4,11 @@ import {
   CIRCLE_GOAL,
   CircleInvite,
   dedupePeople,
+  inviteContactLabel,
+  isValidPhone,
+  normalizePhone,
+  personKey,
+  renderTextInvite,
   DEFAULT_INVITE_MESSAGE,
   describeInviteStatus,
   formatTimeAgo,
@@ -33,6 +38,8 @@ function invite(overrides: Partial<CircleInvite> = {}): CircleInvite {
     inviter_id: 'user-a',
     invitee_name: 'Sam Rivera',
     invitee_email: 'sam@example.com',
+    invitee_phone: null,
+    channel: 'email',
     token: '0123456789abcdef0123456789abcdef',
     status: 'draft',
     invited_at: null,
@@ -287,5 +294,83 @@ describe('dedupePeople', () => {
       { name: 'Sam', email: 'sam@example.com' },
       { name: 'jo@example.com', email: 'jo@example.com' },
     ]);
+  });
+});
+
+describe('phone numbers', () => {
+  it('normalises to digits, keeping a leading +', () => {
+    expect(normalizePhone('(555) 123-4567')).toBe('5551234567');
+    expect(normalizePhone(' +1 (555) 123-4567 ')).toBe('+15551234567');
+  });
+
+  it('accepts 7–15 digits only', () => {
+    expect(isValidPhone('555-1234')).toBe(true);
+    expect(isValidPhone('+44 20 7946 0958')).toBe(true);
+    expect(isValidPhone('12345')).toBe(false);
+    expect(isValidPhone('call me')).toBe(false);
+  });
+
+  it('keys people by email first, then phone', () => {
+    expect(personKey({ email: 'Sam@Example.com', phone: '555 123 4567' })).toBe('e:sam@example.com');
+    expect(personKey({ phone: '(555) 123-4567' })).toBe('p:5551234567');
+    expect(personKey({ email: 'nope', phone: 'x' })).toBe('');
+  });
+});
+
+describe('dedupePeople with phones', () => {
+  it('keeps phone-only people and drops people with neither', () => {
+    expect(
+      dedupePeople([
+        { name: 'Ana', phone: '(555) 123-4567' },
+        { name: 'Nobody', email: 'not-an-email', phone: '12' },
+      ]),
+    ).toEqual([{ name: 'Ana', email: undefined, phone: '5551234567' }]);
+  });
+
+  it('treats the same phone (any formatting) as a duplicate', () => {
+    expect(
+      dedupePeople([
+        { name: 'Ana', phone: '555-123-4567' },
+        { name: 'Ana again', phone: '(555) 1234567' },
+      ]),
+    ).toHaveLength(1);
+  });
+
+  it('treats a shared email or phone across entries as the same person', () => {
+    expect(
+      dedupePeople([
+        { name: 'Sam', email: 'sam@example.com', phone: '5551234567' },
+        { name: 'Sam mobile', phone: '555 123 4567' },
+      ]),
+    ).toHaveLength(1);
+  });
+});
+
+describe('text invites', () => {
+  const link = 'myconnect://invite/0123456789abcdef0123456789abcdef';
+
+  it('fills the link and explains the paste fallback', () => {
+    const text = renderTextInvite(DEFAULT_INVITE_MESSAGE, link);
+    expect(text).toContain(link);
+    expect(text).toContain('I was invited by someone');
+    expect(text).not.toContain('Get it here');
+  });
+
+  it('adds the download link when configured', () => {
+    expect(renderTextInvite('Join me: [invite link]', link, 'https://testflight.apple.com/join/ABC')).toContain(
+      'Get it here: https://testflight.apple.com/join/ABC',
+    );
+  });
+
+  it('can be pasted into "I was invited" and still resolves the invite', () => {
+    expect(parseInviteInput(renderTextInvite(DEFAULT_INVITE_MESSAGE, link, 'https://testflight.apple.com/join/ABC'))).toEqual({
+      kind: 'token',
+      value: '0123456789abcdef0123456789abcdef',
+    });
+  });
+
+  it('labels people by email, else phone', () => {
+    expect(inviteContactLabel({ invitee_email: null, invitee_phone: '5551234567' })).toBe('5551234567');
+    expect(inviteContactLabel({ invitee_email: 'a@b.co', invitee_phone: '5551234567' })).toBe('a@b.co');
   });
 });

@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as Linking from 'expo-linking';
+import * as SMS from 'expo-sms';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase, db } from '../lib/supabase';
 import { useCircleStore } from '../store/circleStore';
 import { useSession } from './useSession';
-import { dedupePeople, type CircleInvite, type CirclePerson, type NudgeBlockReason } from '../lib/circleInvites';
+import {
+  dedupePeople,
+  renderTextInvite,
+  type CircleInvite,
+  type CirclePerson,
+  type NudgeBlockReason,
+} from '../lib/circleInvites';
+import { LINKS } from '../lib/links';
 import type { ApiResult } from '../types';
 
 /**
@@ -15,6 +23,11 @@ import type { ApiResult } from '../types';
  */
 export function inviteLinkBase(): string {
   return Linking.createURL('invite');
+}
+
+/** A specific invite's link: <base>/<token>. */
+export function inviteLinkFor(token: string): string {
+  return Linking.createURL(`invite/${token}`);
 }
 
 /** The user's reusable link (personal invite code), for "Share invite link". */
@@ -43,6 +56,11 @@ export interface SendInvitesResult {
   sent: string[];
   failed: { id: string; error: string }[];
   skipped: string[];
+}
+
+export interface TextInvitesResult {
+  texted: string[];
+  cancelled: string[];
 }
 
 export type NudgeResult =
@@ -105,7 +123,7 @@ export function useCircle({ live = false }: { live?: boolean } = {}) {
   const addPeople = useCallback(
     async (people: CirclePerson[]): Promise<ApiResult<CircleInvite[]>> => {
       const clean = dedupePeople(people);
-      if (clean.length === 0) return { data: null, error: { message: 'Add at least one valid email.' } };
+      if (clean.length === 0) return { data: null, error: { message: 'Add at least one valid email or mobile number.' } };
       const { data, error } = await supabase.rpc('add_circle_people', { people: clean });
       if (error) return { data: null, error: { message: error.message } };
       const rows = (data ?? []) as CircleInvite[];
@@ -154,7 +172,43 @@ export function useCircle({ live = false }: { live?: boolean } = {}) {
     [upsertInvites],
   );
 
-  return { invites, isLoaded, isRefreshing, refresh, addPeople, removeInvite, sendInvites, nudge };
+  /**
+   * Texts each invite from the user's own phone, one Messages composer at a
+   * time (each person gets their own link, and a group text would expose
+   * everyone's numbers). Invites the user actually sent are recorded as
+   * invited (or as a nudge, for a reminder). `message` uses the same
+   * [invite link] placeholder as email.
+   */
+  const textInvites = useCallback(
+    async (targets: CircleInvite[], message: string): Promise<ApiResult<TextInvitesResult>> => {
+      if (!(await SMS.isAvailableAsync())) {
+        return { data: null, error: { message: 'This device can\'t send text messages.' } };
+      }
+      const texted: string[] = [];
+      const cancelled: string[] = [];
+      for (const inv of targets) {
+        if (!inv.invitee_phone) continue;
+        const body = renderTextInvite(message, inviteLinkFor(inv.token), LINKS.appDownload);
+        try {
+          const { result } = await SMS.sendSMSAsync([inv.invitee_phone], body);
+          // iOS reports 'sent' / 'cancelled'; Android always reports 'unknown'.
+          if (result === 'cancelled') cancelled.push(inv.id);
+          else texted.push(inv.id);
+        } catch {
+          cancelled.push(inv.id);
+        }
+      }
+      if (texted.length > 0) {
+        const { data, error } = await supabase.rpc('mark_circle_invites_texted', { invite_ids: texted });
+        if (error) return { data: null, error: { message: error.message } };
+        upsertInvites((data ?? []) as CircleInvite[]);
+      }
+      return { data: { texted, cancelled }, error: null };
+    },
+    [upsertInvites],
+  );
+
+  return { invites, isLoaded, isRefreshing, refresh, addPeople, removeInvite, sendInvites, nudge, textInvites };
 }
 
 /** Marks first-run onboarding as done so the gate stops redirecting. */

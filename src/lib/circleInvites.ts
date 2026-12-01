@@ -12,7 +12,11 @@ export interface CircleInvite {
   id: string;
   inviter_id: string;
   invitee_name: string;
-  invitee_email: string;
+  /** At least one of email / phone is set. */
+  invitee_email: string | null;
+  invitee_phone: string | null;
+  /** How the invite went out (or will): our email, or a text from the inviter's phone. */
+  channel: InviteChannel;
   token: string;
   status: CircleInviteStatus;
   invited_at: string | null;
@@ -23,9 +27,13 @@ export interface CircleInvite {
   created_at: string;
 }
 
+export type InviteChannel = 'email' | 'sms';
+
+/** Someone picked to add to the circle. Needs an email or a phone (or both). */
 export interface CirclePerson {
   name: string;
-  email: string;
+  email?: string;
+  phone?: string;
 }
 
 export const CIRCLE_GOAL = 3;
@@ -49,17 +57,69 @@ export function isValidEmail(raw: string): boolean {
   return EMAIL_RE.test(normalizeEmail(raw));
 }
 
-/** Drops invalid emails and duplicates (case-insensitive), keeping the first name seen. */
+// ─── Phone helpers ───────────────────────────────────────────────────────────
+// Kept deliberately simple (no country inference): digits only, with a
+// leading + preserved. The same normalisation runs in add_circle_people.
+
+export function normalizePhone(raw: string): string {
+  const trimmed = raw.trim();
+  const digits = trimmed.replace(/\D+/g, '');
+  return trimmed.startsWith('+') && digits ? `+${digits}` : digits;
+}
+
+export function isValidPhone(raw: string): boolean {
+  return /^\+?\d{7,15}$/.test(normalizePhone(raw));
+}
+
+/** Stable identity for a person: their email if they have one, else their phone. */
+export function personKey(p: { email?: string | null; phone?: string | null }): string {
+  if (p.email && isValidEmail(p.email)) return `e:${normalizeEmail(p.email)}`;
+  if (p.phone && isValidPhone(p.phone)) return `p:${normalizePhone(p.phone)}`;
+  return '';
+}
+
+/** Every key a person or invite can be matched by (email and phone). */
+export function contactKeys(p: { email?: string | null; phone?: string | null }): string[] {
+  const keys: string[] = [];
+  if (p.email && isValidEmail(p.email)) keys.push(`e:${normalizeEmail(p.email)}`);
+  if (p.phone && isValidPhone(p.phone)) keys.push(`p:${normalizePhone(p.phone)}`);
+  return keys;
+}
+
+/**
+ * Normalises people and drops anyone with no valid email or phone, plus
+ * duplicates (matched on email or phone), keeping the first name seen.
+ */
 export function dedupePeople(people: CirclePerson[]): CirclePerson[] {
   const seen = new Set<string>();
   const out: CirclePerson[] = [];
   for (const p of people) {
-    const email = normalizeEmail(p.email);
-    if (!isValidEmail(email) || seen.has(email)) continue;
-    seen.add(email);
-    out.push({ name: p.name.trim() || email, email });
+    const email = p.email && isValidEmail(p.email) ? normalizeEmail(p.email) : undefined;
+    const phone = p.phone && isValidPhone(p.phone) ? normalizePhone(p.phone) : undefined;
+    if (!email && !phone) continue;
+    const keys = contactKeys({ email, phone });
+    if (keys.some((k) => seen.has(k))) continue;
+    keys.forEach((k) => seen.add(k));
+    out.push({ name: p.name.trim() || email || phone!, email, phone });
   }
   return out;
+}
+
+/** What to show under someone's name: their email, else their phone. */
+export function inviteContactLabel(invite: Pick<CircleInvite, 'invitee_email' | 'invitee_phone'>): string {
+  return invite.invitee_email ?? invite.invitee_phone ?? '';
+}
+
+/**
+ * The text-message version of an invite. Adds how to get the app (when a
+ * download link is configured) and how to use the invite if tapping the link
+ * doesn't open the app: the "I was invited by someone" screen accepts the
+ * whole pasted message.
+ */
+export function renderTextInvite(template: string, link: string, downloadUrl?: string | null): string {
+  const body = renderInviteMessage(template, link);
+  const getApp = downloadUrl ? `\n\nDon't have MyKonnect yet? Get it here: ${downloadUrl}` : '';
+  return `${body}${getApp}\n\nIf the link doesn't open the app, open MyKonnect, tap "I was invited by someone" and paste this message.`;
 }
 
 // ─── Status transitions ──────────────────────────────────────────────────────
