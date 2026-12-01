@@ -22,15 +22,56 @@ type MatchDegree = 1 | 2 | 3 | 4 | 5 | 6;
 
 interface ParseRequest {
   raw_text: string;
-  author_id?: string;       // when provided, we also run the match phase
-  subscription_tier?: 'free' | 'premium' | 'corporate';
+  // Older app builds also send author_id / subscription_tier. Both are
+  // IGNORED: the author is the authenticated caller and the tier is read
+  // from their profile, so a client can't match as someone else or claim a
+  // plan it hasn't paid for.
+}
+
+type SubscriptionTier = 'free' | 'premium' | 'corporate';
+
+/** Just what we need from a caller-scoped Supabase client. */
+interface RpcClient {
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+}
+
+/**
+ * Resolves the caller from their JWT and reads their plan from the database.
+ * The anon key is itself a valid JWT, so getUser() (not just "a JWT was
+ * sent") is what proves a real signed-in user.
+ */
+async function resolveCaller(
+  req: Request,
+): Promise<{ userId: string; tier: SubscriptionTier; userClient: RpcClient } | null> {
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const authHeader = req.headers.get('Authorization') ?? '';
+  if (!supabaseUrl || !anonKey || !serviceKey || !authHeader.startsWith('Bearer ')) return null;
+
+  const userClient = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: authHeader } },
+    auth: { persistSession: false },
+  });
+  const { data, error } = await userClient.auth.getUser();
+  if (error || !data.user) return null;
+
+  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  const { data: profile } = await admin
+    .from('profiles')
+    .select('is_premium')
+    .eq('id', data.user.id)
+    .single();
+
+  return { userId: data.user.id, tier: profile?.is_premium ? 'premium' : 'free', userClient: userClient as unknown as RpcClient };
 }
 
 interface TrustPathHop {
   user_id: string;
   full_name: string;
   trust_tier: 'Member' | 'Connector' | 'Trusted' | 'Founding';
-  trust_score: number;
+  /** null when the caller isn't allowed to see it */
+  trust_score: number | null;
   avatar_url: string | null;
   degree: MatchDegree;
 }
@@ -63,10 +104,34 @@ const corsHeaders = {
 };
 
 // ─── Max-degree resolver (mirrors getMaxDegreeForUser) ────────────────────────
-function getMaxDegreeForUser(tier: 'free' | 'premium' | 'corporate'): MatchDegree {
+function getMaxDegreeForUser(tier: SubscriptionTier): MatchDegree {
   if (tier === 'corporate' && FEATURE_FLAGS.DEGREE_5_6_MATCHING) return 6;
   if ((tier === 'corporate' || tier === 'premium') && FEATURE_FLAGS.DEGREE_3_4_MATCHING) return 4;
   return 2;
+}
+
+/**
+ * Matching runs with the service role and sees every score. Before anything
+ * goes back to the caller, blank out the trust scores of people whose
+ * "Who can see my trust score" setting hides them from this caller
+ * (visible_trust_score_ids runs as the caller). Fails closed: if the check
+ * errors, every score except the caller's own is removed.
+ */
+async function maskHiddenTrustScores(
+  userClient: RpcClient,
+  matches: MatchPreview[],
+): Promise<MatchPreview[]> {
+  const ids = [...new Set(matches.flatMap((m) => m.trust_path.map((h) => h.user_id)).filter(Boolean))];
+  let visible = new Set<string>();
+  if (ids.length > 0) {
+    const { data, error } = await userClient.rpc('visible_trust_score_ids', { ids });
+    if (error) console.error('[parse-shout] visible_trust_score_ids failed:', error.message);
+    else visible = new Set((data as string[] | null) ?? []);
+  }
+  return matches.map((m) => ({
+    ...m,
+    trust_path: m.trust_path.map((h) => ({ ...h, trust_score: visible.has(h.user_id) ? h.trust_score : null })),
+  }));
 }
 
 serve(async (req: Request) => {
@@ -75,8 +140,16 @@ serve(async (req: Request) => {
   }
 
   try {
+    const caller = await resolveCaller(req);
+    if (!caller) {
+      return new Response(JSON.stringify({ error: 'Not signed in' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     const body = (await req.json()) as ParseRequest;
-    const { raw_text, author_id, subscription_tier = 'free' } = body;
+    const { raw_text } = body;
 
     if (!raw_text || raw_text.trim().length < 5) {
       return new Response(
@@ -170,22 +243,16 @@ Always write draft_text in clear professional English regardless of input slang.
     const parsed: ParseResponse = JSON.parse(jsonText);
 
     // ─── Phase 2: degree-expansion matching ────────────────────────────────
-    // Only run when the caller supplied an author_id. The matching phase is
-    // best-effort — any failure here falls through and the parse result is
+    // Always matches as the authenticated caller, at the tier stored on their
+    // profile. Best-effort: any failure falls through and the parse result is
     // still returned.
-    if (author_id) {
-      try {
-        const matches = await findMatchesForShout(
-          author_id,
-          parsed.skill_tags,
-          subscription_tier,
-        );
-        if (matches.length > 0) {
-          parsed.matches = matches;
-        }
-      } catch (matchErr) {
-        console.error('[parse-shout] match phase failed:', matchErr);
+    try {
+      const matches = await findMatchesForShout(caller.userId, parsed.skill_tags, caller.tier);
+      if (matches.length > 0) {
+        parsed.matches = await maskHiddenTrustScores(caller.userClient, matches);
       }
+    } catch (matchErr) {
+      console.error('[parse-shout] match phase failed:', matchErr);
     }
 
     return new Response(JSON.stringify(parsed), {
@@ -214,7 +281,7 @@ Always write draft_text in clear professional English regardless of input slang.
 async function findMatchesForShout(
   authorId: string,
   skillTags: string[],
-  subscriptionTier: 'free' | 'premium' | 'corporate',
+  subscriptionTier: SubscriptionTier,
 ): Promise<MatchPreview[]> {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey  = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -230,7 +297,7 @@ async function findMatchesForShout(
   const maxDegree = getMaxDegreeForUser(subscriptionTier);
 
   // ── Phase A: degree-1 walk ─────────────────────────────────────────────────
-  const degree1Candidates = await walkAndScore(supa, authorId, skillTags, 1);
+  const degree1Candidates = await allowedRecipients(supa, await walkAndScore(supa, authorId, skillTags, 1));
   if (degree1Candidates.length === 0 && maxDegree === 1) return [];
 
   const topDegree1Score = degree1Candidates[0]?.final_score ?? 0;
@@ -241,7 +308,7 @@ async function findMatchesForShout(
   }
 
   // ── Phase B: expand to degree 2 ────────────────────────────────────────────
-  const degree2Candidates = await walkAndScore(supa, authorId, skillTags, 2);
+  const degree2Candidates = await allowedRecipients(supa, await walkAndScore(supa, authorId, skillTags, 2));
 
   // ── Phase C: expand beyond 2 only if flagged on ────────────────────────────
   // When DEGREE_3_4_MATCHING is false we NEVER issue the deeper walk — the
@@ -249,11 +316,11 @@ async function findMatchesForShout(
   // recursion stops at depth 2 regardless of candidate quality.
   let deeperCandidates: MatchPreview[] = [];
   if (maxDegree >= 3) {
-    deeperCandidates = await walkAndScore(supa, authorId, skillTags, maxDegree);
+    deeperCandidates = await allowedRecipients(supa, await walkAndScore(supa, authorId, skillTags, maxDegree));
   }
 
   // ── Phase D: ghost-bridge candidates via shared hashed contacts ────────────
-  const ghostCandidates = await ghostBridgedMatches(supa, authorId, skillTags);
+  const ghostCandidates = await allowedRecipients(supa, await ghostBridgedMatches(supa, authorId, skillTags));
 
   // Merge, dedupe by matched_user_id (keep best score), rank
   const byId = new Map<string, MatchPreview>();
@@ -272,6 +339,45 @@ async function findMatchesForShout(
   return Array.from(byId.values())
     .sort((a, b) => b.final_score - a.final_score)
     .slice(0, 3);
+}
+
+// Settings → Privacy & Trust → "Who can shout-out to me". Drops candidates
+// whose setting doesn't allow this author. Mirrors public.can_shout_to() in
+// supabase/migrations/20261123_privacy_settings.sql, which also strips them
+// from shouts.matched_user_ids on insert, so this is the first of two checks.
+async function allowedRecipients(
+  supa: ReturnType<typeof createClient>,
+  candidates: MatchPreview[],
+): Promise<MatchPreview[]> {
+  if (candidates.length === 0) return candidates;
+  const ids = Array.from(new Set(candidates.map((c) => c.matched_user_id)));
+  const { data, error } = await supa
+    .from('profiles')
+    .select('id, shout_permission, contact_discovery')
+    .in('id', ids);
+  if (error || !data) {
+    // Fail closed: never shout at someone whose settings we couldn't read.
+    console.error('[allowedRecipients] privacy lookup failed:', error);
+    return [];
+  }
+  type Privacy = { id: string; shout_permission: string; contact_discovery: boolean };
+  const byId = new Map((data as Privacy[]).map((p) => [p.id, p]));
+  return candidates.filter((c) => {
+    const p = byId.get(c.matched_user_id);
+    if (!p) return false;
+    const viaContacts = c.ghost_bridge_count != null;
+    if (viaContacts && !p.contact_discovery) return false;
+    switch (p.shout_permission) {
+      case 'anyone':
+        return true;
+      case 'network':
+        return viaContacts || c.degree <= 2;
+      case 'circle':
+        return !viaContacts && c.degree === 1;
+      default: // 'nobody'
+        return false;
+    }
+  });
 }
 
 // Finds users who share hashed contacts with the author and treats them as

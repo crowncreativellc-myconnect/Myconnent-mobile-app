@@ -1,174 +1,171 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  TouchableOpacity,
+  Pressable,
   Text,
   ActivityIndicator,
-  TouchableOpacityProps,
   View,
   Animated,
-  StyleSheet,
   AccessibilityInfo,
+  type PressableProps,
+  type GestureResponderEvent,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { cn } from '../utils';
+import { useTheme } from '../hooks/useTheme';
+import { fonts } from '../theme';
+import { TextLink } from './TextLink';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold';
+/**
+ * primary   — teal fill, navy text
+ * secondary — soft teal tint, 2px border (teal on dark screens, navy on light)
+ * danger    — red fill, white text (destructive actions)
+ * link      — text link (same as <TextLink>)
+ * ghost     — legacy alias for `link`
+ */
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'link' | 'ghost';
+/**
+ * md / lg — standard 56-tall button (full width by default)
+ * sm      — compact 36-tall button for actions inside list rows and cards
+ */
 type ButtonSize = 'sm' | 'md' | 'lg';
 
-interface ButtonProps extends Omit<TouchableOpacityProps, 'style'> {
+interface ButtonProps extends Omit<PressableProps, 'style' | 'children'> {
   label: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
   isLoading?: boolean;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
+  /** Defaults to true for md/lg, false for sm. */
   fullWidth?: boolean;
   haptic?: boolean;
+  /** NativeWind classes for the outer wrapper (margins). */
   className?: string;
 }
 
-const GRADIENTS: Partial<Record<ButtonVariant, readonly [string, string, ...string[]]>> = {
-  primary: ['#5B7CFA', '#4F6EF7', '#4460E8'],
-  secondary: ['#1E2447', '#1A2040'],
-  gold: ['#F7D03C', '#F6C90E', '#E8B800'],
-};
+const DANGER_FILL = '#DC2626'; // white text ≥ 4.5:1
 
-const FLAT_STYLES: Record<ButtonVariant, { container: string; text: string }> = {
-  primary: {
-    container: 'bg-brand-primary border border-brand-primary',
-    text: 'text-white font-semibold',
-  },
-  secondary: {
-    container: 'bg-surface-elevated border border-surface-border',
-    text: 'text-text-primary font-semibold',
-  },
-  ghost: {
-    container: 'bg-transparent border border-transparent',
-    text: 'text-brand-primary font-semibold',
-  },
-  danger: {
-    container: 'bg-brand-danger border border-brand-danger',
-    text: 'text-white font-semibold',
-  },
-  gold: {
-    container: 'bg-konnect-gold border border-konnect-gold',
-    text: 'text-surface font-bold',
-  },
-};
-
-const SIZE_STYLES: Record<ButtonSize, { container: string; text: string }> = {
-  sm: { container: 'px-4 py-2 rounded-xl', text: 'text-sm' },
-  md: { container: 'px-6 py-3.5 rounded-2xl', text: 'text-base' },
-  lg: { container: 'px-8 py-4 rounded-2xl', text: 'text-lg' },
-};
+const SIZES = {
+  sm: { height: 36, paddingHorizontal: 14, fontSize: 15, radius: 12, border: 1.5 },
+  md: { height: 56, paddingHorizontal: 24, fontSize: 18, radius: 16, border: 2 },
+  lg: { height: 56, paddingHorizontal: 24, fontSize: 18, radius: 16, border: 2 },
+} as const;
 
 export function Button({
   label,
   variant = 'primary',
-  size = 'md',
+  size = 'lg',
   isLoading = false,
   leftIcon,
   rightIcon,
-  fullWidth = false,
+  fullWidth,
   haptic = true,
   disabled,
   className,
   onPress,
   ...rest
 }: ButtonProps) {
-  const sizeStyle = SIZE_STYLES[size];
-  const flatStyle = FLAT_STYLES[variant];
-  const isDisabled = disabled || isLoading;
-  const gradient = GRADIENTS[variant];
-
+  const { colors } = useTheme();
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [pressed, setPressed] = useState(false);
 
   useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(setReduceMotion)
-      .catch(() => {});
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
   }, []);
 
-  const animateIn = () => {
-    if (isDisabled || reduceMotion) return;
-    Animated.spring(scaleAnim, {
-      toValue: 0.97,
-      tension: 100,
-      friction: 8,
-      useNativeDriver: true,
-    }).start();
-  };
+  if (variant === 'link' || variant === 'ghost') {
+    return (
+      <TextLink
+        label={label}
+        onPress={onPress ?? undefined}
+        disabled={disabled || isLoading}
+        className={className}
+        accessibilityLabel={rest.accessibilityLabel}
+      />
+    );
+  }
 
-  const animateOut = () => {
+  const dims = SIZES[size];
+  const isFullWidth = fullWidth ?? size !== 'sm';
+  const isDisabled = !!disabled || isLoading;
+  const showDisabledStyle = !!disabled && !isLoading;
+
+  const palette = showDisabledStyle
+    ? { fill: colors.buttonDisabledFill, text: colors.buttonDisabledText, border: colors.buttonDisabledFill }
+    : variant === 'secondary'
+      ? { fill: colors.accentSoft, text: colors.buttonSecondaryText, border: colors.buttonSecondaryBorder }
+      : variant === 'danger'
+        ? { fill: DANGER_FILL, text: '#FFFFFF', border: DANGER_FILL }
+        : { fill: colors.buttonPrimaryFill, text: colors.buttonPrimaryText, border: colors.buttonPrimaryFill };
+
+  const animateTo = (toValue: number) => {
     if (reduceMotion) return;
-    Animated.spring(scaleAnim, {
-      toValue: 1,
-      tension: 100,
-      friction: 8,
-      useNativeDriver: true,
-    }).start();
+    Animated.spring(scaleAnim, { toValue, tension: 100, friction: 8, useNativeDriver: true }).start();
   };
 
-  const handlePress: TouchableOpacityProps['onPress'] = (e) => {
+  const handlePress = (e: GestureResponderEvent) => {
     if (haptic && !isDisabled) {
-      const style =
-        variant === 'gold'
-          ? Haptics.ImpactFeedbackStyle.Medium
-          : Haptics.ImpactFeedbackStyle.Light;
-      Haptics.impactAsync(style).catch(() => {});
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    onPress?.(e!);
+    onPress?.(e);
   };
-
-  const indicatorColor =
-    variant === 'primary' || variant === 'danger' || variant === 'gold'
-      ? '#ffffff'
-      : '#4F6EF7';
 
   return (
     <Animated.View
-      style={[
-        { transform: [{ scale: scaleAnim }] },
-        fullWidth ? { alignSelf: 'stretch' } : {},
-      ]}
+      className={className}
+      style={[{ transform: [{ scale: scaleAnim }] }, isFullWidth ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start' }]}
     >
-      <TouchableOpacity
+      <Pressable
         disabled={isDisabled}
-        onPressIn={animateIn}
-        onPressOut={animateOut}
+        onPressIn={() => {
+          if (isDisabled) return;
+          setPressed(true);
+          animateTo(0.97);
+        }}
+        onPressOut={() => {
+          setPressed(false);
+          animateTo(1);
+        }}
         onPress={handlePress}
-        activeOpacity={gradient ? 0.9 : 0.75}
-        style={{ overflow: 'hidden' }}
-        className={cn(
-          'flex-row items-center justify-center',
-          !gradient && flatStyle.container,
-          sizeStyle.container,
-          fullWidth && 'w-full',
-          isDisabled && 'opacity-35',
-          className,
-        )}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: isDisabled, busy: isLoading }}
+        hitSlop={size === 'sm' ? 4 : 0}
         {...rest}
       >
-        {gradient && (
-          <LinearGradient
-            colors={gradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
-            style={StyleSheet.absoluteFillObject}
-          />
-        )}
-        {isLoading ? (
-          <ActivityIndicator size="small" color={indicatorColor} />
-        ) : (
-          <>
-            {leftIcon && <View style={{ marginRight: 8 }}>{leftIcon}</View>}
-            <Text className={cn(flatStyle.text, sizeStyle.text)}>{label}</Text>
-            {rightIcon && <View style={{ marginLeft: 8 }}>{rightIcon}</View>}
-          </>
-        )}
-      </TouchableOpacity>
+        {/* The visual box is a plain View, not the Pressable's style: NativeWind's
+            Pressable wrapper can drop Pressable styles, which rendered buttons as
+            bare text (navy-on-navy, i.e. invisible, in dark mode). */}
+        <View
+          style={{
+            height: dims.height,
+            paddingHorizontal: dims.paddingHorizontal,
+            borderRadius: dims.radius,
+            borderWidth: dims.border,
+            borderColor: palette.border,
+            backgroundColor: palette.fill,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: pressed && !isDisabled ? 0.88 : 1,
+          }}
+        >
+          {isLoading ? (
+            <ActivityIndicator size="small" color={palette.text} />
+          ) : (
+            <>
+              {leftIcon && <View style={{ marginRight: 8 }}>{leftIcon}</View>}
+              <Text
+                numberOfLines={1}
+                style={{ color: palette.text, fontSize: dims.fontSize, fontFamily: fonts.bodySemiBold }}
+              >
+                {label}
+              </Text>
+              {rightIcon && <View style={{ marginLeft: 8 }}>{rightIcon}</View>}
+            </>
+          )}
+        </View>
+      </Pressable>
     </Animated.View>
   );
 }

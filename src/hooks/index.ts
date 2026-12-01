@@ -8,3 +8,7 @@ export { useFeedbackChannel } from './useFeedbackChannel';
 export { useModeration } from './useModeration';
 export type { ModerationResult } from './useModeration';
 export { useChat } from './useChat';
+export { useCircle, inviteLinkBase, inviteLinkFor, personalInviteLink, markCircleOnboarded } from './useCircle';
+export { useFinishOnboarding } from './useFinishOnboarding';
+export { usePrivacySettings } from './usePrivacySettings';
+export { useTrustScores } from './useVisibleTrustScores';

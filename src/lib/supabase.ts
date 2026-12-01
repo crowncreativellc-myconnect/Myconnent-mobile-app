@@ -21,6 +21,17 @@ export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnonKe
   },
 });
 
+// ─── Profile columns ──────────────────────────────────────────────────────────
+// Signed-in users can only read these columns of OTHER people's profiles
+// (column-level grant, migration 20261204_private_profile_columns). Never use
+// select('*') on profiles: it includes private columns and is rejected. Load
+// your own full profile with rpc('get_my_profile'), and other people's trust
+// scores with useTrustScores() (rpc get_visible_trust_scores), which applies
+// each person's "Who can see my trust score" setting.
+// Kept as one string literal so supabase-js can infer result types from it.
+export const PUBLIC_PROFILE_COLUMNS =
+  'id, full_name, avatar_url, headline, location, bio, skill_tags, trust_tier, konnect_points, completion_rate, response_time_median_hours, total_completions, status, is_premium, joined_at, last_active_at, updated_at' as const;
+
 // ─── Typed Table Helpers ──────────────────────────────────────────────────────
 
 export const db = {
@@ -31,6 +42,7 @@ export const db = {
   points_ledger: () => supabase.from('points_ledger'),
   notifications: () => supabase.from('notifications'),
   hashed_contacts: () => supabase.from('hashed_contacts'),
+  circle_invites: () => supabase.from('circle_invites'),
 } as const;
 
 // ─── Storage Helpers ──────────────────────────────────────────────────────────

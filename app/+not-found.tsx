@@ -1,4 +1,3 @@
-import React from 'react';
 import { Text } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,7 +7,7 @@ export default function NotFoundScreen() {
   return (
     <SafeAreaView className="flex-1 bg-surface items-center justify-center px-8">
       <Text className="text-6xl mb-6">🔗</Text>
-      <Text className="text-text-primary text-2xl font-bold text-center mb-3">
+      <Text className="text-text-primary text-2xl font-heading text-center mb-3">
         Connection not found
       </Text>
       <Text className="text-text-secondary text-base text-center leading-relaxed mb-10">

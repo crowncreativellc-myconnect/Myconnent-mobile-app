@@ -1,18 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
   FlatList,
   TextInput,
   TouchableOpacity,
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
-  Share,
   Animated,
+  RefreshControl,
 } from 'react-native';
 import { router } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
 import { TrustBadge } from '../../src/components/TrustBadge';
@@ -21,56 +17,21 @@ import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { CircleIcon } from '../../src/components/TabIcons';
 import { EmptyState } from '../../src/components/EmptyState';
 import { formatSkillTag, formatCompletionRate, useReduceMotion } from '../../src/utils';
-import { useSession } from '../../src/hooks/useSession';
 import { useTheme } from '../../src/hooks/useTheme';
+import { useConnections } from '../../src/hooks/useConnections';
+import { useTrustScores } from '../../src/hooks/useVisibleTrustScores';
+import { LoadingSpinner } from '../../src/components/LoadingSpinner';
 import type { UserProfile } from '../../src/types';
-
-const STUB_CONNECTIONS: UserProfile[] = [
-  {
-    id: 'c1', email: 'marcus@firm.com', full_name: 'Marcus Webb', avatar_url: null,
-    headline: 'Startup Founder · Series A', location: 'Boston, MA',
-    bio: 'Building the next wave of B2B SaaS. Ex-Google, ex-Stripe.',
-    skill_tags: ['fundraising', 'product_strategy', 'b2b_sales'],
-    trust_score: 78, trust_tier: 'Trusted', konnect_points: 340, completion_rate: 0.91,
-    response_time_median_hours: 2.4, total_completions: 14, status: 'active', is_premium: true,
-    joined_at: '2024-09-01T00:00:00Z', last_active_at: new Date().toISOString(),
-  },
-  {
-    id: 'c2', email: 'priya@ventures.io', full_name: 'Priya Anand', avatar_url: null,
-    headline: 'CTO · Fintech Ventures', location: 'NYC',
-    bio: 'Full-stack engineering leader. Love building distributed systems.',
-    skill_tags: ['react_native', 'typescript', 'python', 'system_design'],
-    trust_score: 91, trust_tier: 'Founding', konnect_points: 820, completion_rate: 0.97,
-    response_time_median_hours: 1.1, total_completions: 31, status: 'active', is_premium: true,
-    joined_at: '2024-07-15T00:00:00Z', last_active_at: new Date().toISOString(),
-  },
-  {
-    id: 'c3', email: 'alex@realty.com', full_name: 'Alex Kimura', avatar_url: null,
-    headline: 'Real Estate Attorney', location: 'Boston, MA',
-    bio: 'Real estate law, contracts, and commercial leasing.',
-    skill_tags: ['real_estate_law', 'contracts', 'commercial_leasing'],
-    trust_score: 65, trust_tier: 'Connector', konnect_points: 175, completion_rate: 0.82,
-    response_time_median_hours: 4.2, total_completions: 8, status: 'active', is_premium: false,
-    joined_at: '2024-11-01T00:00:00Z', last_active_at: new Date().toISOString(),
-  },
-  {
-    id: 'c4', email: 'dana@design.co', full_name: 'Dana Osei', avatar_url: null,
-    headline: 'Senior UX Designer', location: 'Remote',
-    bio: 'Designing digital products people actually want to use.',
-    skill_tags: ['ux_design', 'figma', 'product_design', 'branding'],
-    trust_score: 72, trust_tier: 'Connector', konnect_points: 210, completion_rate: 0.88,
-    response_time_median_hours: 3.0, total_completions: 11, status: 'active', is_premium: false,
-    joined_at: '2024-10-10T00:00:00Z', last_active_at: new Date().toISOString(),
-  },
-];
 
 interface AnimatedConnectionCardProps {
   profile: UserProfile;
   onPress: (profile: UserProfile) => void;
   index: number;
+  /** null when hidden by their privacy setting */
+  score: number | null;
 }
 
-function AnimatedConnectionCard({ profile, onPress, index }: AnimatedConnectionCardProps) {
+function AnimatedConnectionCard({ profile, onPress, index, score }: AnimatedConnectionCardProps) {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(16)).current;
   const reduceMotion = useReduceMotion();
@@ -131,7 +92,9 @@ function AnimatedConnectionCard({ profile, onPress, index }: AnimatedConnectionC
             <Text style={{ color: colors.textMuted, fontSize: 12 }}>{profile.location}</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={{ color: '#F6C90E', fontSize: 12, fontFamily: 'Inter-SemiBold' }}>⬡ {profile.trust_score}</Text>
+            {score != null && (
+              <Text style={{ color: colors.accentText, fontSize: 12, fontFamily: 'Inter-SemiBold' }}>⬡ {score}</Text>
+            )}
             <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
               {formatCompletionRate(profile.completion_rate)}
             </Text>
@@ -162,156 +125,6 @@ function AnimatedConnectionCard({ profile, onPress, index }: AnimatedConnectionC
   );
 }
 
-function InviteModal({
-  visible,
-  onClose,
-  inviterName,
-  inviteCode,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  inviterName: string;
-  inviteCode: string | null;
-}) {
-  const [email, setEmail] = useState('');
-  const [isSending, setIsSending] = useState(false);
-  const [sent, setSent] = useState(false);
-  const { colors } = useTheme();
-
-  const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-
-  const handleSend = async () => {
-    if (!isValidEmail || !inviteCode) return;
-    setIsSending(true);
-    try {
-      const inviteLink = `https://myconnect.app/join?ref=${inviteCode}`;
-      await Share.share({
-        message:
-          `${inviterName} invited you to join MyKonnect — the professional trust network where every connection is vouched for.\n\n` +
-          `Sign up here: ${inviteLink}\n\n` +
-          `When asked for an invite code, paste: ${inviteCode}\n\n` +
-          `You'll auto-connect to ${inviterName} and both earn +30 Konnect Points.`,
-        title: `${inviterName} invited you to MyKonnect`,
-      });
-      setSent(true);
-    } catch {
-      // User dismissed
-    } finally {
-      setIsSending(false);
-    }
-  };
-
-  const handleClose = () => {
-    setEmail('');
-    setSent(false);
-    onClose();
-  };
-
-  return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1, justifyContent: 'flex-end' }}
-      >
-        <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={handleClose} />
-        <View
-          style={{
-            backgroundColor: colors.bg,
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
-            paddingHorizontal: 24,
-            paddingTop: 20,
-            paddingBottom: 40,
-            borderTopWidth: 1,
-            borderTopColor: colors.border,
-          }}
-        >
-          <View
-            style={{
-              width: 40, height: 4, backgroundColor: colors.border,
-              borderRadius: 2, alignSelf: 'center', marginBottom: 20,
-            }}
-          />
-          {!sent ? (
-            <>
-              <Text style={{ color: colors.textPrimary, fontSize: 20, fontFamily: 'Inter-Bold', marginBottom: 8 }}>
-                Invite a Trusted Connection
-              </Text>
-              <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20, marginBottom: 16 }}>
-                Only invite people you've personally worked with or can genuinely vouch for. When they sign up with your code, you're auto-connected as a 1st-degree trusted pair.
-              </Text>
-              {inviteCode && (
-                <View
-                  style={{
-                    backgroundColor: 'rgba(79,110,247,0.08)',
-                    borderWidth: 1,
-                    borderColor: 'rgba(79,110,247,0.25)',
-                    borderRadius: 12,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    marginBottom: 20,
-                  }}
-                >
-                  <Text style={{ color: colors.textMuted, fontSize: 11, fontFamily: 'Inter-SemiBold', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 }}>
-                    Your invite code
-                  </Text>
-                  <Text style={{ color: '#4F6EF7', fontSize: 22, fontFamily: 'Inter-Bold', letterSpacing: 3 }}>
-                    {inviteCode}
-                  </Text>
-                </View>
-              )}
-              <Text style={{ color: colors.textMuted, fontSize: 11, fontFamily: 'Inter-SemiBold', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>
-                Their email address
-              </Text>
-              <TextInput
-                value={email}
-                onChangeText={setEmail}
-                placeholder="colleague@company.com"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoFocus
-                style={{
-                  backgroundColor: colors.bgCard,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  borderRadius: 16,
-                  paddingHorizontal: 16,
-                  paddingVertical: 14,
-                  color: colors.textPrimary,
-                  fontSize: 16,
-                  marginBottom: 24,
-                }}
-              />
-              <Button
-                label={isSending ? 'Opening share…' : 'Send Invite'}
-                onPress={handleSend}
-                isLoading={isSending}
-                fullWidth
-                size="lg"
-                disabled={!isValidEmail || !inviteCode}
-              />
-              <Button label="Cancel" onPress={handleClose} variant="ghost" fullWidth size="md" className="mt-2" />
-            </>
-          ) : (
-            <>
-              <Text style={{ fontSize: 40, textAlign: 'center', marginBottom: 16 }}>🎉</Text>
-              <Text style={{ color: colors.textPrimary, fontSize: 20, fontFamily: 'Inter-Bold', textAlign: 'center', marginBottom: 8 }}>
-                Invite sent!
-              </Text>
-              <Text style={{ color: colors.textSecondary, fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 32 }}>
-                When they join using your link, you'll both earn{' '}
-                <Text style={{ color: '#F6C90E', fontFamily: 'Inter-SemiBold' }}>+30 Konnect Points</Text>.
-              </Text>
-              <Button label="Done" onPress={handleClose} fullWidth size="lg" />
-            </>
-          )}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
-  );
-}
-
 type FilterType = 'all' | 'trusted' | 'founding';
 
 const FILTER_LABELS: Record<FilterType, string> = {
@@ -321,15 +134,15 @@ const FILTER_LABELS: Record<FilterType, string> = {
 };
 
 export default function ConnectionsScreen() {
-  const { profile } = useSession();
   const { colors } = useTheme();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
-  const [inviteVisible, setInviteVisible] = useState(false);
+  const { connections, isLoading, error, refresh } = useConnections();
+  const scoreOf = useTrustScores(connections.map((c) => c.id));
 
   const filters: FilterType[] = ['all', 'trusted', 'founding'];
 
-  const filtered = STUB_CONNECTIONS.filter((c) => {
+  const filtered = connections.filter((c) => {
     const matchSearch =
       !search ||
       c.full_name.toLowerCase().includes(search.toLowerCase()) ||
@@ -347,9 +160,9 @@ export default function ConnectionsScreen() {
         title="Circle of Trust"
         titleIcon={<CircleIcon size={40} active />}
         rightElement={
-          <View style={{ backgroundColor: 'rgba(79,110,247,0.12)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
-            <Text style={{ color: '#4F6EF7', fontSize: 13, fontFamily: 'Inter-SemiBold' }}>
-              {STUB_CONNECTIONS.length} connections
+          <View style={{ backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentBorder, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
+            <Text style={{ color: colors.accentText, fontSize: 13, fontFamily: 'Inter-SemiBold' }}>
+              {connections.length} {connections.length === 1 ? 'connection' : 'connections'}
             </Text>
           </View>
         }
@@ -401,16 +214,13 @@ export default function ConnectionsScreen() {
                   style={{ borderRadius: 999 }}
                 >
                   {active ? (
-                    <LinearGradient
-                      colors={['#5B7CFA', '#4F6EF7']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={{ paddingHorizontal: 16, paddingVertical: 7, borderRadius: 999 }}
+                    <View
+                      style={{ paddingHorizontal: 16, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.buttonPrimaryFill }}
                     >
-                      <Text style={{ color: '#fff', fontSize: 14, fontFamily: 'Inter-Medium' }}>
+                      <Text style={{ color: colors.buttonPrimaryText, fontSize: 14, fontFamily: 'Inter-SemiBold' }}>
                         {FILTER_LABELS[f]}
                       </Text>
-                    </LinearGradient>
+                    </View>
                   ) : (
                     <View
                       style={{
@@ -431,6 +241,16 @@ export default function ConnectionsScreen() {
               );
             })}
           </View>
+
+          {/* Same flow as Home → "+ Add someone": pick from contacts or add by
+              email, then we email each person their own invite (with Nudge). */}
+          <Button
+            label="+ Invite a trusted connection"
+            onPress={() => router.push('/(onboarding)/circle-intro')}
+            size="md"
+            fullWidth
+            className="mt-3"
+          />
         </View>
 
         <FlatList
@@ -442,47 +262,39 @@ export default function ConnectionsScreen() {
               <AnimatedConnectionCard
                 profile={item}
                 index={index}
+                score={scoreOf(item.id)}
                 onPress={(p) =>
                   router.push({ pathname: '/(app)/connection-detail', params: { id: p.id } })
                 }
               />
             </View>
           )}
+          refreshControl={<RefreshControl refreshing={isLoading && connections.length > 0} onRefresh={refresh} />}
           ListEmptyComponent={
-            <EmptyState
-              emoji="🔗"
-              title="No connections found"
-              subtitle="No connections match your search."
-            />
-          }
-          ListFooterComponent={
-            <View
-              style={{
-                paddingHorizontal: 20,
-                paddingTop: 4,
-                paddingBottom: 24,
-              }}
-            >
-              <Button
-                label="Invite a Trusted Connection"
-                onPress={() => setInviteVisible(true)}
-                fullWidth
-                size="md"
-                variant="secondary"
+            isLoading ? (
+              <LoadingSpinner label="Loading your circle…" />
+            ) : error ? (
+              <EmptyState emoji="😕" title="Couldn't load connections" subtitle={error} />
+            ) : connections.length === 0 ? (
+              <EmptyState
+                emoji="🔗"
+                title="Your circle is empty"
+                subtitle="Invite people you trust — they'll show up here once they join."
               />
-            </View>
+            ) : (
+              <EmptyState
+                emoji="🔍"
+                title="No connections found"
+                subtitle="No connections match your search."
+              />
+            )
           }
+          ListFooterComponent={<View style={{ height: 24 }} />}
           contentContainerStyle={{ paddingTop: 16 }}
           showsVerticalScrollIndicator={false}
         />
       </View>
 
-      <InviteModal
-        visible={inviteVisible}
-        onClose={() => setInviteVisible(false)}
-        inviterName={profile?.full_name ?? 'Someone'}
-        inviteCode={profile?.invite_code ?? null}
-      />
     </SafeAreaView>
   );
 }

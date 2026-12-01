@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
-  TouchableOpacity,
   Alert,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -14,8 +13,9 @@ import { TrustBadge } from '../../../src/components/TrustBadge';
 import { TrustPathCard } from '../../../src/components/TrustPathCard';
 import { Button } from '../../../src/components/Button';
 import { LoadingSpinner } from '../../../src/components/LoadingSpinner';
-import { db } from '../../../src/lib/supabase';
+import { db, PUBLIC_PROFILE_COLUMNS } from '../../../src/lib/supabase';
 import { useSession } from '../../../src/hooks/useSession';
+import { useTrustScores } from '../../../src/hooks/useVisibleTrustScores';
 import { useShoutStore } from '../../../src/store/shoutStore';
 import {
   formatRelativeTime,
@@ -24,6 +24,7 @@ import {
   URGENCY_COLORS,
 } from '../../../src/utils';
 import type { ShoutOut, UserProfile } from '../../../src/types';
+import { TextLink } from '../../../src/components/TextLink';
 
 const STATUS_LABELS: Record<string, string> = {
   active: 'Open',
@@ -57,6 +58,7 @@ export default function ShoutDetailScreen() {
   const [isLoading, setIsLoading] = useState(selectedShout?.id !== id);
   const [isAccepting, setIsAccepting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scoreOf = useTrustScores([shout?.author?.id, ...matchedUsers.map((u) => u.id)]);
 
   // ─── Fetch Shout ─────────────────────────────────────────────────────────────
   const fetchShout = useCallback(async () => {
@@ -72,7 +74,7 @@ export default function ShoutDetailScreen() {
     try {
       const { data, error: fetchError } = await db
         .shouts()
-        .select('*, author:profiles!shouts_author_id_fkey(*)')
+        .select(`*, author:profiles!shouts_author_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
         .eq('id', id)
         .single();
 
@@ -85,7 +87,7 @@ export default function ShoutDetailScreen() {
       if (fetchedShout.matched_user_ids?.length > 0) {
         const { data: profiles } = await db
           .profiles()
-          .select('*')
+          .select(PUBLIC_PROFILE_COLUMNS)
           .in('id', fetchedShout.matched_user_ids);
 
         setMatchedUsers((profiles as UserProfile[]) ?? []);
@@ -157,9 +159,7 @@ export default function ShoutDetailScreen() {
     <SafeAreaView className="flex-1 bg-surface" edges={['top']}>
       {/* Header */}
       <View className="flex-row items-center justify-between px-5 pt-4 pb-3 border-b border-surface-border">
-        <TouchableOpacity onPress={() => router.back()}>
-          <Text className="text-brand-primary text-base">← Back</Text>
-        </TouchableOpacity>
+        <TextLink label="← Back" accessibilityLabel="Back" align="left" onPress={() => router.back()} />
         <Text className="text-text-primary font-bold text-base">Shout Detail</Text>
         {/* Status chip */}
         <View
@@ -196,7 +196,7 @@ export default function ShoutDetailScreen() {
                     {author?.full_name ?? 'Anonymous'}
                   </Text>
                   {author?.trust_tier && (
-                    <TrustBadge tier={author.trust_tier} score={author.trust_score} showScore size="sm" />
+                    <TrustBadge tier={author.trust_tier} score={scoreOf(author.id) ?? 0} showScore={scoreOf(author.id) != null} size="sm" />
                   )}
                 </View>
                 <Text className="text-text-muted text-xs">{author?.headline ?? 'Professional'}</Text>
@@ -306,12 +306,14 @@ export default function ShoutDetailScreen() {
                           {user.headline ?? 'Professional'}
                         </Text>
                       </View>
-                      <View className="items-end">
-                        <Text className="text-text-muted text-xs">Score</Text>
-                        <Text className="text-text-primary font-bold text-sm">
-                          {user.trust_score}
-                        </Text>
-                      </View>
+                      {scoreOf(user.id) != null && (
+                        <View className="items-end">
+                          <Text className="text-text-muted text-xs">Score</Text>
+                          <Text className="text-text-primary font-bold text-sm">
+                            {scoreOf(user.id)}
+                          </Text>
+                        </View>
+                      )}
                     </View>
                   </Card>
                 ))}

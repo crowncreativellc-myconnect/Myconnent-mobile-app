@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Switch, Alert } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Switch, Alert, Modal, Pressable, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
+import Constants from 'expo-constants';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card } from '../../src/components/Card';
 import { Avatar } from '../../src/components/Avatar';
@@ -9,6 +12,16 @@ import { useAuth } from '../../src/hooks/useAuth';
 import { useTheme } from '../../src/hooks/useTheme';
 import { supabase } from '../../src/lib/supabase';
 import type { ThemeColors } from '../../src/theme';
+import { TextLink } from '../../src/components/TextLink';
+import { usePrivacySettings } from '../../src/hooks/usePrivacySettings';
+import { LINKS } from '../../src/lib/links';
+import {
+  REVIEW_SETTING,
+  SHOUT_SETTING,
+  TRUST_SCORE_SETTING,
+  optionFor,
+  type PrivacySettingDef,
+} from '../../src/lib/privacySettings';
 
 interface SettingRowProps {
   label: string;
@@ -33,11 +46,16 @@ function SettingRow({ label, value, onPress, rightElement, destructive, colors }
         borderBottomColor: colors.border,
       }}
     >
-      <Text style={{ flex: 1, fontSize: 16, color: destructive ? '#EF4444' : colors.textPrimary }}>
+      <Text style={{ flex: 1, fontSize: 16, color: destructive ? '#EF4444' : colors.textPrimary, marginRight: 8 }}>
         {label}
       </Text>
       {value && (
-        <Text style={{ color: colors.textMuted, fontSize: 14, marginRight: 8 }}>{value}</Text>
+        <Text
+          numberOfLines={1}
+          style={{ color: onPress ? colors.accentText : colors.textMuted, fontSize: 14, marginRight: 8, maxWidth: '45%', fontFamily: onPress ? 'Inter-Medium' : undefined }}
+        >
+          {value}
+        </Text>
       )}
       {rightElement}
       {onPress && !rightElement && (
@@ -47,9 +65,109 @@ function SettingRow({ label, value, onPress, rightElement, destructive, colors }
   );
 }
 
+// Bottom sheet with one radio option per choice; saves on tap.
+function PrivacyOptionSheet<T extends string>({
+  def,
+  value,
+  saving,
+  onSelect,
+  onClose,
+  colors,
+}: {
+  def: PrivacySettingDef<T> | null;
+  value: T | undefined;
+  saving: boolean;
+  onSelect: (value: T) => void;
+  onClose: () => void;
+  colors: ThemeColors;
+}) {
+  return (
+    <Modal visible={!!def} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' }} onPress={onClose} accessibilityLabel="Close" />
+      {def && (
+        <View
+          style={{
+            backgroundColor: colors.bgCard,
+            borderTopLeftRadius: 24,
+            borderTopRightRadius: 24,
+            borderTopWidth: 1,
+            borderColor: colors.border,
+            paddingHorizontal: 20,
+            paddingTop: 12,
+            paddingBottom: 36,
+          }}
+        >
+          <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, alignSelf: 'center', marginBottom: 16 }} />
+          <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontSize: 20, fontFamily: 'SpaceGrotesk-Bold' }}>
+            {def.title}
+          </Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20, marginTop: 4, marginBottom: 16 }}>
+            {def.subtitle}
+          </Text>
+          <View accessibilityRole="radiogroup" style={{ gap: 10 }}>
+            {def.options.map((opt) => {
+              const selected = opt.value === value;
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  onPress={() => onSelect(opt.value)}
+                  disabled={saving}
+                  activeOpacity={0.75}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected, disabled: saving }}
+                  accessibilityLabel={`${opt.label}. ${opt.description}`}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    padding: 14,
+                    borderRadius: 16,
+                    borderWidth: selected ? 2 : 1,
+                    borderColor: selected ? colors.buttonSecondaryBorder : colors.border,
+                    backgroundColor: selected ? colors.accentSoft : colors.bg,
+                  }}
+                >
+                  <View style={{ flex: 1, marginRight: 12 }}>
+                    <Text style={{ color: colors.textPrimary, fontSize: 15, fontFamily: 'Inter-SemiBold' }}>{opt.label}</Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 18, marginTop: 2 }}>{opt.description}</Text>
+                  </View>
+                  {saving && selected ? (
+                    <ActivityIndicator color={colors.accentText} />
+                  ) : (
+                    <View
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: 11,
+                        borderWidth: 2,
+                        borderColor: selected ? colors.accentText : colors.textMuted,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {selected && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accentText }} />}
+                    </View>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      )}
+    </Modal>
+  );
+}
+
+type SheetKey = 'trust_score_visibility' | 'shout_permission' | 'review_visibility';
+const SHEET_DEFS = {
+  trust_score_visibility: TRUST_SCORE_SETTING,
+  shout_permission: SHOUT_SETTING,
+  review_visibility: REVIEW_SETTING,
+} as const;
+
 export default function SettingsScreen() {
   const { profile } = useSession();
-  const { signOut } = useAuth();
+  const { signOut, deleteAccount } = useAuth();
+  const [isDeleting, setIsDeleting] = useState(false);
   const { colors } = useTheme();
   const [notifications, setNotifications] = useState({
     shoutMatched: true,
@@ -59,6 +177,47 @@ export default function SettingsScreen() {
     pointsEarned: false,
     digest: true,
   });
+
+  const privacy = usePrivacySettings();
+  const [openSheet, setOpenSheet] = useState<SheetKey | null>(null);
+
+  const selectPrivacyOption = async (value: string) => {
+    if (!openSheet) return;
+    const key = openSheet;
+    if (privacy.values[key] === value) {
+      setOpenSheet(null);
+      return;
+    }
+    const result = await privacy.update(key, value as never);
+    if (result.error) {
+      Alert.alert('Couldn\'t save', `${result.error.message}\n\nYour previous setting is still on.`);
+      return;
+    }
+    setOpenSheet(null);
+  };
+
+  const toggleContactDiscovery = async (next: boolean) => {
+    const result = await privacy.update('contact_discovery', next);
+    if (result.error) Alert.alert('Couldn\'t save', result.error.message);
+  };
+
+  const handleDeleteContacts = () => {
+    Alert.alert(
+      'Delete uploaded contacts?',
+      'This removes the scrambled (hashed) copies of your contacts we use to find people you both know. Your phone\'s contacts aren\'t touched. You can re-import them later from Add someone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            const result = await privacy.deleteUploadedContacts();
+            Alert.alert(result.error ? 'Couldn\'t delete' : 'Deleted', result.error?.message ?? 'Your uploaded contacts have been removed.');
+          },
+        },
+      ],
+    );
+  };
 
   const handleSignOut = () => {
     Alert.alert(
@@ -71,23 +230,11 @@ export default function SettingsScreen() {
           style: 'destructive',
           onPress: async () => {
             await signOut();
-            router.replace('/(auth)/login');
+            router.replace('/(auth)/welcome');
           },
         },
       ],
     );
-  };
-
-  const handleChangePassword = async () => {
-    if (!profile?.email) return;
-    const { error } = await supabase.auth.resetPasswordForEmail(profile.email, {
-      redirectTo: 'myconnect://reset-password',
-    });
-    if (error) {
-      Alert.alert('Error', error.message);
-    } else {
-      Alert.alert('Check your inbox', `A password reset link has been sent to ${profile.email}.`);
-    }
   };
 
   const handleChangeEmail = () => {
@@ -117,9 +264,36 @@ export default function SettingsScreen() {
       'This will permanently delete your profile, trust score, and all Konnect Points. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete Account', style: 'destructive', onPress: () => {} },
+        {
+          text: 'Delete Account',
+          style: 'destructive',
+          onPress: () => {
+            // Second confirmation: this is irreversible.
+            Alert.alert('Are you sure?', 'Your account and all its data will be deleted permanently.', [
+              { text: 'Keep my account', style: 'cancel' },
+              {
+                text: 'Delete permanently',
+                style: 'destructive',
+                onPress: async () => {
+                  setIsDeleting(true);
+                  const result = await deleteAccount();
+                  setIsDeleting(false);
+                  if (result.error) {
+                    Alert.alert('Couldn\'t delete account', result.error.message);
+                    return;
+                  }
+                  router.replace('/(auth)/welcome');
+                },
+              },
+            ]);
+          },
+        },
       ],
     );
+  };
+
+  const openLink = (url: string) => {
+    void WebBrowser.openBrowserAsync(url);
   };
 
   const SectionLabel = ({ title }: { title: string }) => (
@@ -133,10 +307,8 @@ export default function SettingsScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, marginBottom: 24 }}>
-          <TouchableOpacity onPress={() => router.back()} style={{ marginRight: 16 }}>
-            <Text style={{ color: '#4F6EF7', fontSize: 16 }}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'Inter-Bold' }}>Settings</Text>
+          <View style={{ marginRight: 16 }}><TextLink label="← Back" accessibilityLabel="Back" align="left" onPress={() => router.back()} /></View>
+          <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'SpaceGrotesk-Bold' }}>Settings</Text>
         </View>
 
         {/* Profile summary */}
@@ -166,7 +338,7 @@ export default function SettingsScreen() {
           <Card variant="bordered">
             <SettingRow colors={colors} label="Edit Profile" onPress={() => router.push('/(app)/profile-edit')} />
             <SettingRow colors={colors} label="Change Email" onPress={handleChangeEmail} />
-            <SettingRow colors={colors} label="Change Password" onPress={handleChangePassword} />
+            <SettingRow colors={colors} label="Set / Change Password" onPress={() => router.push('/(app)/change-password')} />
             <SettingRow colors={colors} label="Subscription" value={profile?.is_premium ? 'Premium' : 'Free'} onPress={() => {}} />
           </Card>
         </View>
@@ -206,10 +378,36 @@ export default function SettingsScreen() {
         <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
           <SectionLabel title="Privacy & Trust" />
           <Card variant="bordered">
-            <SettingRow colors={colors} label="Who can see my trust score" value="Circle only" onPress={() => {}} />
-            <SettingRow colors={colors} label="Who can shout-out to me" value="My circle" onPress={() => {}} />
-            <SettingRow colors={colors} label="Review visibility" value="Score only" onPress={() => {}} />
-            <SettingRow colors={colors} label="Data & Privacy Policy" onPress={() => {}} />
+            {(Object.keys(SHEET_DEFS) as SheetKey[]).map((key) => {
+              const def = SHEET_DEFS[key] as PrivacySettingDef<string>;
+              return (
+                <SettingRow
+                  key={key}
+                  colors={colors}
+                  label={def.title}
+                  value={optionFor(def, privacy.values[key]).label}
+                  onPress={() => setOpenSheet(key)}
+                />
+              );
+            })}
+            <SettingRow
+              colors={colors}
+              label="Match me through shared contacts"
+              rightElement={
+                <Switch
+                  value={privacy.values.contact_discovery}
+                  onValueChange={(v) => void toggleContactDiscovery(v)}
+                  disabled={privacy.savingKey === 'contact_discovery'}
+                  trackColor={{ false: colors.border, true: colors.buttonPrimaryFill }}
+                  thumbColor="#ffffff"
+                  accessibilityLabel="Match me through shared contacts"
+                />
+              }
+            />
+            <SettingRow colors={colors} label="Delete my uploaded contacts" onPress={handleDeleteContacts} />
+            {LINKS.privacyPolicy && (
+              <SettingRow colors={colors} label="Data & Privacy Policy" onPress={() => openLink(LINKS.privacyPolicy!)} />
+            )}
           </Card>
         </View>
 
@@ -217,10 +415,20 @@ export default function SettingsScreen() {
         <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
           <SectionLabel title="Support" />
           <Card variant="bordered">
-            <SettingRow colors={colors} label="Help Center" onPress={() => {}} />
-            <SettingRow colors={colors} label="Contact Support" onPress={() => {}} />
-            <SettingRow colors={colors} label="Terms of Service" onPress={() => {}} />
-            <SettingRow colors={colors} label="App version" value="1.0.0" />
+            {LINKS.helpCenter && (
+              <SettingRow colors={colors} label="Help Center" onPress={() => openLink(LINKS.helpCenter!)} />
+            )}
+            {LINKS.supportEmail && (
+              <SettingRow
+                colors={colors}
+                label="Contact Support"
+                onPress={() => void Linking.openURL(`mailto:${LINKS.supportEmail}`)}
+              />
+            )}
+            {LINKS.terms && (
+              <SettingRow colors={colors} label="Terms of Service" onPress={() => openLink(LINKS.terms!)} />
+            )}
+            <SettingRow colors={colors} label="App version" value={Constants.expoConfig?.version ?? '—'} />
           </Card>
         </View>
 
@@ -228,10 +436,25 @@ export default function SettingsScreen() {
         <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
           <Card variant="bordered">
             <SettingRow colors={colors} label="Sign Out" onPress={handleSignOut} destructive />
-            <SettingRow colors={colors} label="Delete Account" onPress={handleDeleteAccount} destructive />
+            <SettingRow
+              colors={colors}
+              label={isDeleting ? 'Deleting account…' : 'Delete Account'}
+              onPress={isDeleting ? undefined : handleDeleteAccount}
+              rightElement={isDeleting ? <ActivityIndicator color="#EF4444" /> : undefined}
+              destructive
+            />
           </Card>
         </View>
       </ScrollView>
+
+      <PrivacyOptionSheet
+        def={openSheet ? (SHEET_DEFS[openSheet] as PrivacySettingDef<string>) : null}
+        value={openSheet ? privacy.values[openSheet] : undefined}
+        saving={!!openSheet && privacy.savingKey === openSheet}
+        onSelect={(v) => void selectPrivacyOption(v)}
+        onClose={() => setOpenSheet(null)}
+        colors={colors}
+      />
     </SafeAreaView>
   );
 }

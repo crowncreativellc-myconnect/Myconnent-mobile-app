@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, invokeEdgeFunction, supabase } from '../lib/supabase';
+import { db, invokeEdgeFunction, supabase, PUBLIC_PROFILE_COLUMNS } from '../lib/supabase';
 import { useShoutStore } from '../store/shoutStore';
 import { useSession } from './useSession';
 import { getMaxDegreeForUser } from '../lib/degreeMatching';
@@ -167,8 +167,8 @@ export function useShouts() {
         const bridgeIds = Array.from(new Set(Array.from(candidates.values()).map((c) => c.bridgeId)));
 
         const [{ data: candidateProfiles }, { data: bridgeProfiles }] = await Promise.all([
-          db.profiles().select('*').in('id', candidateIds),
-          db.profiles().select('*').in('id', bridgeIds),
+          db.profiles().select(PUBLIC_PROFILE_COLUMNS).in('id', candidateIds),
+          db.profiles().select(PUBLIC_PROFILE_COLUMNS).in('id', bridgeIds),
         ]);
 
         if (!candidateProfiles || !bridgeProfiles) return shouts;
@@ -251,7 +251,7 @@ export function useShouts() {
         );
         const bridgedProfiles = new Map<string, UserProfile>();
         if (missingIds.length > 0) {
-          const { data: fetched } = await db.profiles().select('*').in('id', missingIds);
+          const { data: fetched } = await db.profiles().select(PUBLIC_PROFILE_COLUMNS).in('id', missingIds);
           for (const p of (fetched as UserProfile[] | null) ?? []) {
             bridgedProfiles.set(p.id, p);
           }
@@ -302,7 +302,7 @@ export function useShouts() {
     try {
       const { data, error } = await db
         .shouts()
-        .select('*, author:profiles!shouts_author_id_fkey(*)')
+        .select(`*, author:profiles!shouts_author_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
         .in('status', ['active', 'accepted'])
         .order('created_at', { ascending: false })
         .limit(30);
@@ -325,20 +325,17 @@ export function useShouts() {
   }, [fetchFeed]);
 
   // ─── Parse Raw Input (calls Edge Function) ──────────────────────────────────
-  // The edge function also runs the degree-expansion match phase when given an
-  // author_id and subscription_tier, returning `matches` alongside the parse.
+  // The edge function also runs the degree-expansion match phase and returns
+  // `matches` alongside the parse. It identifies the author from the session
+  // JWT and reads their plan from the database, so neither is sent here.
   const parseInput = useCallback(
     async (rawText: string): Promise<ApiResult<ShoutParseResult>> => {
       setParsing(true);
       try {
         const { data, error } = await invokeEdgeFunction<
-          { raw_text: string; author_id?: string; subscription_tier?: SubscriptionTier },
+          { raw_text: string },
           ShoutParseResult
-        >('parse-shout', {
-          raw_text: rawText,
-          author_id: userId,
-          subscription_tier: subscriptionTier,
-        });
+        >('parse-shout', { raw_text: rawText });
 
         if (error) throw error;
         if (!data) throw new Error('No parse result returned');
@@ -352,7 +349,7 @@ export function useShouts() {
         setParsing(false);
       }
     },
-    [setParsing, setDraftParse, userId, subscriptionTier],
+    [setParsing, setDraftParse],
   );
 
   // ─── Create Shout ───────────────────────────────────────────────────────────
@@ -388,7 +385,7 @@ export function useShouts() {
         const { data, error } = await db
           .shouts()
           .insert(payload)
-          .select('*, author:profiles!shouts_author_id_fkey(*)')
+          .select(`*, author:profiles!shouts_author_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
           .single();
 
         if (error) throw error;
@@ -454,7 +451,7 @@ export function useShouts() {
 
         const { data: profiles, error: profErr } = await db
           .profiles()
-          .select('id, full_name, trust_tier, trust_score, avatar_url, skill_tags')
+          .select('id, full_name, trust_tier, avatar_url, skill_tags')
           .in('id', matchedIds);
 
         if (profErr) throw profErr;

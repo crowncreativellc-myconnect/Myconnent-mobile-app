@@ -1,11 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  TouchableOpacity,
   Animated,
 } from 'react-native';
 import { router } from 'expo-router';
@@ -16,6 +15,7 @@ import { Input } from '../../src/components/Input';
 import { useAuth } from '../../src/hooks';
 import { useReduceMotion } from '../../src/utils';
 import { Logo } from '../../src/components/Logo';
+import { TextLink } from '../../src/components/TextLink';
 import { useTheme } from '../../src/hooks/useTheme';
 
 interface FormState {
@@ -196,12 +196,9 @@ export default function LoginScreen() {
                     onRightIconPress={() => setShowPassword((s) => !s)}
                   />
 
-                  <TouchableOpacity
-                    onPress={() => router.push('/(auth)/forgot-password')}
-                    style={{ alignSelf: 'flex-end', marginTop: -4 }}
-                  >
-                    <Text style={{ color: '#4F6EF7', fontSize: 14 }}>Forgot password?</Text>
-                  </TouchableOpacity>
+                  <View style={{ marginTop: -8 }}>
+                    <TextLink label="Forgot password?" align="right" onPress={() => router.push('/(auth)/forgot-password')} />
+                  </View>
 
                   <Button
                     label="Sign In"
@@ -210,6 +207,11 @@ export default function LoginScreen() {
                     fullWidth
                     size="lg"
                     className="mt-2"
+                  />
+
+                  <TextLink
+                    label="Email me a sign-in code instead"
+                    onPress={() => router.push({ pathname: '/(auth)/sign-up', params: { mode: 'signin' } })}
                   />
                 </View>
 
@@ -234,13 +236,12 @@ export default function LoginScreen() {
                   style={{
                     flexDirection: 'row',
                     justifyContent: 'center',
+                    alignItems: 'center',
                     marginTop: 'auto',
                   }}
                 >
-                  <Text style={{ color: colors.textSecondary }}>New to MyKonnect? </Text>
-                  <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
-                    <Text style={{ color: '#4F6EF7', fontFamily: 'Inter-SemiBold' }}>Join the network</Text>
-                  </TouchableOpacity>
+                  <Text style={{ color: colors.textSecondary, fontSize: 16 }}>New to MyKonnect? </Text>
+                  <TextLink label="Join the network" onPress={() => router.push('/(auth)/welcome')} />
                 </View>
               </Animated.View>
             </View>

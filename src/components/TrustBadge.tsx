@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { View, Text, Animated, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { cn, getTierColor, useReduceMotion } from '../utils';
 import { useTheme } from '../hooks/useTheme';
+import { brand } from '../theme';
 import type { TrustTier } from '../types';
 
 interface TrustBadgeProps {
@@ -20,11 +21,12 @@ const TIER_ICONS: Record<TrustTier, string> = {
   Founding: '⬡',
 };
 
+// Navy-based pills (always dark, so tier colours read in light mode too).
 const TIER_GRADIENTS: Record<TrustTier, readonly [string, string]> = {
-  Member: ['#1E2535', '#1A2230'],
-  Connector: ['#1A2447', '#152040'],
-  Trusted: ['#1E1A47', '#1A1540'],
-  Founding: ['#2A2010', '#241A08'],
+  Member: ['#18233F', '#0B1630'],
+  Connector: ['#16284D', '#0B1630'],
+  Trusted: ['#0E2D36', '#0B1630'],
+  Founding: ['#7BE8CE', '#5EE0C1'], // solid teal — top tier
 };
 
 export function TrustBadge({
@@ -35,6 +37,8 @@ export function TrustBadge({
   className,
 }: TrustBadgeProps) {
   const color = getTierColor(tier);
+  // Founding is a filled teal pill, so its text is navy (like the primary button).
+  const textColor = tier === 'Founding' ? brand.navy : color;
   const icon = TIER_ICONS[tier];
   const gradient = TIER_GRADIENTS[tier];
   const shimmerAnim = useRef(new Animated.Value(-80)).current;
@@ -81,7 +85,7 @@ export function TrustBadge({
         colors={gradient}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
       />
 
       {/* Founding shimmer overlay */}
@@ -89,12 +93,12 @@ export function TrustBadge({
         <Animated.View
           pointerEvents="none"
           style={[
-            StyleSheet.absoluteFillObject,
+            StyleSheet.absoluteFill,
             { transform: [{ translateX: shimmerAnim }] },
           ]}
         >
           <LinearGradient
-            colors={['transparent', 'rgba(255,255,255,0.18)', 'transparent']}
+            colors={['transparent', 'rgba(255,255,255,0.45)', 'transparent']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={{ width: 80, height: '100%' }}
@@ -102,17 +106,17 @@ export function TrustBadge({
         </Animated.View>
       )}
 
-      <Text style={{ color, fontSize: size === 'sm' ? 8 : 10 }}>{icon} </Text>
+      <Text style={{ color: textColor, fontSize: size === 'sm' ? 8 : 10 }}>{icon} </Text>
       <Text
         className={cn('font-semibold', size === 'sm' ? 'text-xs' : 'text-sm')}
-        style={{ color }}
+        style={{ color: textColor }}
       >
         {tier}
       </Text>
       {showScore && score !== undefined && (
         <Text
           className={cn('ml-1 font-normal', size === 'sm' ? 'text-xs' : 'text-sm')}
-          style={{ color }}
+          style={{ color: textColor }}
         >
           · {score}
         </Text>

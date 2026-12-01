@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
-  TouchableOpacity,
   Alert,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -14,9 +13,10 @@ import { TrustBadge } from '../../src/components/TrustBadge';
 import { KonnectPointsBadge } from '../../src/components/KonnectPointsBadge';
 import { Button } from '../../src/components/Button';
 import { LoadingSpinner } from '../../src/components/LoadingSpinner';
-import { db } from '../../src/lib/supabase';
+import { db, PUBLIC_PROFILE_COLUMNS } from '../../src/lib/supabase';
 import { useSession } from '../../src/hooks/useSession';
 import { useTheme } from '../../src/hooks/useTheme';
+import { useTrustScores } from '../../src/hooks/useVisibleTrustScores';
 import {
   formatSkillTag,
   formatCompletionRate,
@@ -24,107 +24,23 @@ import {
   getTierColor,
 } from '../../src/utils';
 import type { UserProfile } from '../../src/types';
-
-// Passed from the connections screen via params
-const STUB_PROFILES: Record<string, UserProfile> = {
-  c1: {
-    id: 'c1',
-    email: 'marcus@firm.com',
-    full_name: 'Marcus Webb',
-    avatar_url: null,
-    headline: 'Startup Founder · Series A',
-    location: 'Boston, MA',
-    bio: 'Building the next wave of B2B SaaS. Ex-Google, ex-Stripe.',
-    skill_tags: ['fundraising', 'product_strategy', 'b2b_sales'],
-    trust_score: 78,
-    trust_tier: 'Trusted',
-    konnect_points: 340,
-    completion_rate: 0.91,
-    response_time_median_hours: 2.4,
-    total_completions: 14,
-    status: 'active',
-    is_premium: true,
-    joined_at: '2024-09-01T00:00:00Z',
-    last_active_at: new Date().toISOString(),
-  },
-  c2: {
-    id: 'c2',
-    email: 'priya@ventures.io',
-    full_name: 'Priya Anand',
-    avatar_url: null,
-    headline: 'CTO · Fintech Ventures',
-    location: 'NYC',
-    bio: 'Full-stack engineering leader. Love building distributed systems.',
-    skill_tags: ['react_native', 'typescript', 'python', 'system_design'],
-    trust_score: 91,
-    trust_tier: 'Founding',
-    konnect_points: 820,
-    completion_rate: 0.97,
-    response_time_median_hours: 1.1,
-    total_completions: 31,
-    status: 'active',
-    is_premium: true,
-    joined_at: '2024-07-15T00:00:00Z',
-    last_active_at: new Date().toISOString(),
-  },
-  c3: {
-    id: 'c3',
-    email: 'alex@realty.com',
-    full_name: 'Alex Kimura',
-    avatar_url: null,
-    headline: 'Real Estate Attorney',
-    location: 'Boston, MA',
-    bio: 'Real estate law, contracts, and commercial leasing.',
-    skill_tags: ['real_estate_law', 'contracts', 'commercial_leasing'],
-    trust_score: 65,
-    trust_tier: 'Connector',
-    konnect_points: 175,
-    completion_rate: 0.82,
-    response_time_median_hours: 4.2,
-    total_completions: 8,
-    status: 'active',
-    is_premium: false,
-    joined_at: '2024-11-01T00:00:00Z',
-    last_active_at: new Date().toISOString(),
-  },
-  c4: {
-    id: 'c4',
-    email: 'dana@design.co',
-    full_name: 'Dana Osei',
-    avatar_url: null,
-    headline: 'Senior UX Designer',
-    location: 'Remote',
-    bio: 'Designing digital products people actually want to use.',
-    skill_tags: ['ux_design', 'figma', 'product_design', 'branding'],
-    trust_score: 72,
-    trust_tier: 'Connector',
-    konnect_points: 210,
-    completion_rate: 0.88,
-    response_time_median_hours: 3.0,
-    total_completions: 11,
-    status: 'active',
-    is_premium: false,
-    joined_at: '2024-10-10T00:00:00Z',
-    last_active_at: new Date().toISOString(),
-  },
-};
+import { TextLink } from '../../src/components/TextLink';
 
 export default function ConnectionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { userId } = useSession();
 
-  const [profile, setProfile] = useState<UserProfile | null>(
-    id ? (STUB_PROFILES[id] ?? null) : null,
-  );
-  const [isLoading, setIsLoading] = useState(!STUB_PROFILES[id ?? '']);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isLoading, setIsLoading] = useState(!!id);
   const [error, setError] = useState<string | null>(null);
+  const scoreOf = useTrustScores([profile?.id]);
 
   useEffect(() => {
-    if (!id || STUB_PROFILES[id]) return;
+    if (!id) return;
 
     setIsLoading(true);
     db.profiles()
-      .select('*')
+      .select(PUBLIC_PROFILE_COLUMNS)
       .eq('id', id)
       .single()
       .then(({ data, error: fetchError }) => {
@@ -150,7 +66,21 @@ export default function ConnectionDetailScreen() {
         {
           text: 'Remove',
           style: 'destructive',
-          onPress: () => router.back(),
+          onPress: async () => {
+            if (!userId || !profile) return;
+            const { error: removeError } = await db
+              .connections()
+              .delete()
+              .or(
+                `and(requester_id.eq.${userId},addressee_id.eq.${profile.id}),` +
+                  `and(requester_id.eq.${profile.id},addressee_id.eq.${userId})`,
+              );
+            if (removeError) {
+              Alert.alert('Couldn\'t remove', removeError.message);
+              return;
+            }
+            router.back();
+          },
         },
       ],
     );
@@ -190,17 +120,15 @@ export default function ConnectionDetailScreen() {
         ? `${profile.response_time_median_hours.toFixed(1)}h`
         : '—',
     },
-    { label: 'Trust Score', value: `${profile.trust_score}/100` },
+    { label: 'Trust Score', value: scoreOf(profile.id) != null ? `${scoreOf(profile.id)}/100` : 'Private' },
   ];
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       {/* Header */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Text style={{ color: '#4F6EF7', fontSize: 16 }}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold', fontSize: 16 }}>Profile</Text>
+        <TextLink label="← Back" accessibilityLabel="Back" align="left" onPress={() => router.back()} />
+        <Text style={{ color: colors.textPrimary, fontFamily: 'SpaceGrotesk-Bold', fontSize: 16 }}>Profile</Text>
         <View style={{ width: 48 }} />
       </View>
 
@@ -220,7 +148,7 @@ export default function ConnectionDetailScreen() {
                 size="xl"
                 showTierRing
               />
-              <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'Inter-Bold', marginTop: 16 }}>
+              <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'SpaceGrotesk-Bold', marginTop: 16 }}>
                 {profile.full_name}
               </Text>
               {profile.headline && (
@@ -233,13 +161,13 @@ export default function ConnectionDetailScreen() {
               )}
 
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16 }}>
-                <TrustBadge tier={profile.trust_tier} score={profile.trust_score} showScore />
+                <TrustBadge tier={profile.trust_tier} score={scoreOf(profile.id) ?? 0} showScore={scoreOf(profile.id) != null} />
                 <KonnectPointsBadge points={profile.konnect_points} size="sm" />
               </View>
 
               {profile.is_premium && (
-                <View style={{ marginTop: 12, backgroundColor: 'rgba(124,58,237,0.1)', borderWidth: 1, borderColor: 'rgba(124,58,237,0.3)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
-                  <Text style={{ color: '#7C3AED', fontSize: 12, fontFamily: 'Inter-SemiBold' }}>
+                <View style={{ marginTop: 12, backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentBorder, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
+                  <Text style={{ color: colors.accentText, fontSize: 12, fontFamily: 'Inter-SemiBold' }}>
                     ✦ Premium Member
                   </Text>
                 </View>
@@ -275,9 +203,9 @@ export default function ConnectionDetailScreen() {
                 {profile.skill_tags.map((tag) => (
                   <View
                     key={tag}
-                    style={{ backgroundColor: 'rgba(79,110,247,0.1)', borderWidth: 1, borderColor: 'rgba(79,110,247,0.2)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}
+                    style={{ backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentBorder, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}
                   >
-                    <Text style={{ color: '#4F6EF7', fontSize: 14, fontFamily: 'Inter-Medium' }}>
+                    <Text style={{ color: colors.accentText, fontSize: 14, fontFamily: 'Inter-Medium' }}>
                       {formatSkillTag(tag)}
                     </Text>
                   </View>
@@ -288,14 +216,17 @@ export default function ConnectionDetailScreen() {
 
           {/* Trust tier context */}
           <View
-            style={{ borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, borderWidth: 1, backgroundColor: `${tierColor}15`, borderColor: `${tierColor}30` }}
+            style={{ borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, borderWidth: 1, backgroundColor: `${tierColor}1F`, borderColor: `${tierColor}59`, flexDirection: 'row', alignItems: 'center', gap: 12 }}
           >
-            <Text style={{ fontSize: 12, fontFamily: 'Inter-SemiBold', marginBottom: 4, color: tierColor }}>
-              {profile.trust_tier} Member
+            <TrustBadge tier={profile.trust_tier} size="sm" />
+            <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 13, fontFamily: 'Inter-SemiBold', marginBottom: 2, color: colors.textPrimary }}>
+              {profile.trust_tier} member
             </Text>
             <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18 }}>
               Member since {formatDate(profile.joined_at)}
             </Text>
+            </View>
           </View>
 
           {/* Actions */}

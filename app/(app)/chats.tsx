@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { View, Text, FlatList, TouchableOpacity, RefreshControl } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { LoadingSpinner } from '../../src/components/LoadingSpinner';
 import { ChatsIcon } from '../../src/components/TabIcons';
 import { useSession } from '../../src/hooks/useSession';
-import { supabase } from '../../src/lib/supabase';
+import { supabase, PUBLIC_PROFILE_COLUMNS } from '../../src/lib/supabase';
 import { formatRelativeTime } from '../../src/utils';
 import { useTheme } from '../../src/hooks/useTheme';
 import type { Chat, UserProfile } from '../../src/types';
@@ -53,7 +53,7 @@ export default function ChatsScreen() {
       if (otherIds.length > 0) {
         const { data: profiles } = await supabase
           .from('profiles')
-          .select('*')
+          .select(PUBLIC_PROFILE_COLUMNS)
           .in('id', otherIds);
         profileMap = Object.fromEntries((profiles ?? []).map((p: UserProfile) => [p.id, p]));
       }

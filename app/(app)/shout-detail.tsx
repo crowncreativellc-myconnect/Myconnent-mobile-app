@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -15,13 +15,14 @@ import { FeedbackChannel } from '../../src/components/FeedbackChannel';
 import { LoadingSpinner } from '../../src/components/LoadingSpinner';
 import { useSession } from '../../src/hooks/useSession';
 import { useApproval } from '../../src/hooks/useApproval';
-import { supabase } from '../../src/lib/supabase';
+import { supabase, PUBLIC_PROFILE_COLUMNS } from '../../src/lib/supabase';
 import type {
   ShoutOut,
   ConnectionApproval,
   ContactCard,
   TrustTier,
 } from '../../src/types';
+import { TextLink } from '../../src/components/TextLink';
 
 interface ParticipantInfo {
   id: string;
@@ -33,11 +34,9 @@ interface ParticipantInfo {
 interface ProfileRow {
   id: string;
   full_name: string;
-  email: string;
   headline: string | null;
   avatar_url: string | null;
   trust_tier: string;
-  trust_score: number;
 }
 
 // Stub shout for dev/preview
@@ -127,7 +126,7 @@ export default function ShoutDetailScreen() {
       try {
         const { data: shoutData } = await supabase
           .from('shouts')
-          .select('*, author:profiles!shouts_author_id_fkey(*)')
+          .select(`*, author:profiles!shouts_author_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
           .eq('id', shoutId)
           .single();
 
@@ -165,7 +164,7 @@ export default function ShoutDetailScreen() {
         const participantIds = [loadedShout.author_id, ...loadedShout.matched_user_ids];
         const { data: profilesData } = await supabase
           .from('profiles')
-          .select('id, full_name, email, headline, avatar_url, trust_tier, trust_score')
+          .select('id, full_name, headline, avatar_url, trust_tier')
           .in('id', participantIds);
 
         if (!cancelled && profilesData) {
@@ -261,10 +260,8 @@ export default function ShoutDetailScreen() {
     <SafeAreaView className="flex-1 bg-surface" edges={['top']}>
       {/* Header */}
       <View className="flex-row items-center px-5 py-4 border-b border-surface-border">
-        <TouchableOpacity onPress={() => router.back()} className="mr-3">
-          <Text className="text-brand-primary text-base">← Back</Text>
-        </TouchableOpacity>
-        <Text className="text-text-primary font-bold text-lg flex-1">Connection Detail</Text>
+        <View className="mr-3"><TextLink label="← Back" accessibilityLabel="Back" align="left" onPress={() => router.back()} /></View>
+        <Text className="text-text-primary font-heading text-lg flex-1">Connection Detail</Text>
       </View>
 
       <ScrollView

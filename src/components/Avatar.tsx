@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, Image, Animated } from 'react-native';
 import { cn, getInitials, getTierColor, useReduceMotion } from '../utils';
+import { useTheme } from '../hooks/useTheme';
 import type { TrustTier } from '../types';
 
 type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -44,6 +45,7 @@ export function Avatar({
   const config = SIZE_CONFIG[size];
   const initials = getInitials(name);
   const tierColor = getTierColor(trustTier);
+  const { colors } = useTheme();
   const ringWidth = RING_WIDTH[size];
   const pulseAnim = useRef(new Animated.Value(0.7)).current;
   const reduceMotion = useReduceMotion();
@@ -90,10 +92,17 @@ export function Avatar({
     />
   ) : (
     <View
-      className={cn('items-center justify-center bg-surface-elevated', config.container)}
-      style={{ width: config.image, height: config.image, borderRadius: config.image / 2 }}
+      className={cn('items-center justify-center', config.container)}
+      style={{
+        width: config.image,
+        height: config.image,
+        borderRadius: config.image / 2,
+        backgroundColor: colors.bgElevated,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+      }}
     >
-      <Text className={cn('text-brand-primary', config.text)}>{initials}</Text>
+      <Text className={config.text} style={{ color: colors.accentText }}>{initials}</Text>
     </View>
   );
 

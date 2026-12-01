@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Tabs, router, usePathname, type Href } from 'expo-router';
+import { Tabs, router } from 'expo-router';
 import { useSession } from '../../src/hooks';
 import { usePushNotifications } from '../../src/hooks/usePushNotifications';
 import { TabIcon, ChatsIcon } from '../../src/components/TabIcons';
 import { ShoutIcon } from '../../src/components/ShoutIcon';
 import { useTheme } from '../../src/hooks/useTheme';
+import { brand } from '../../src/theme';
 import { supabase } from '../../src/lib/supabase';
+
+/** Tab options for screens that live in the tab navigator but have no tab button. */
+const HIDDEN_TAB = {
+  tabBarButton: () => null,
+  tabBarItemStyle: { display: 'none' },
+} as const;
 
 function UnreadDot() {
   return (
@@ -28,24 +35,22 @@ export default function AppLayout() {
   const { isAuthenticated, isInitialized, profile } = useSession();
   const { colors } = useTheme();
   const [hasUnread, setHasUnread] = useState(false);
-  const pathname = usePathname();
   usePushNotifications();
 
   useEffect(() => {
     if (isInitialized && !isAuthenticated) {
-      router.replace('/(auth)/login');
+      router.replace('/(auth)/welcome');
     }
   }, [isAuthenticated, isInitialized]);
 
-  // First-run contact-import gate: profile.contacts_onboarded is false for
-  // users who haven't seen (or skipped) the onboarding screen yet.
+  // First-run gate: profile.contacts_onboarded is false until the user has
+  // finished (or skipped) Circle of Trust onboarding.
   useEffect(() => {
     if (!isInitialized || !isAuthenticated || !profile) return;
-    const hasOnboarded = profile.contacts_onboarded ?? false;
-    if (!hasOnboarded && pathname !== '/onboarding-contacts') {
-      router.replace('/(app)/onboarding-contacts' as Href);
+    if (!(profile.contacts_onboarded ?? false)) {
+      router.replace('/(onboarding)/circle-intro');
     }
-  }, [isInitialized, isAuthenticated, profile, pathname]);
+  }, [isInitialized, isAuthenticated, profile]);
 
   // Live unread message count via Realtime
   useEffect(() => {
@@ -81,6 +86,11 @@ export default function AppLayout() {
 
   return (
     <Tabs
+      // Hidden screens (Settings, Edit Profile, a person's profile, chat,
+      // shout details) live inside the tab navigator. The default back
+      // behaviour jumps to the first tab (Home); "history" returns to the
+      // screen you came from instead.
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
@@ -91,8 +101,8 @@ export default function AppLayout() {
           paddingBottom: 16,
           paddingTop: 10,
         },
-        tabBarActiveTintColor: colors.textPrimary,
-        tabBarInactiveTintColor: colors.textMuted,
+        tabBarActiveTintColor: colors.isDark ? brand.teal : brand.navy,
+        tabBarInactiveTintColor: colors.isDark ? colors.textSecondary : colors.textMuted,
         tabBarLabelStyle: {
           fontSize: 9,
           fontFamily: 'Inter-SemiBold',
@@ -148,14 +158,17 @@ export default function AppLayout() {
           tabBarIcon: ({ focused }) => <TabIcon tab="profile" size={26} active={focused} />,
         }}
       />
-      {/* Hidden routes */}
-      <Tabs.Screen name="chat" options={{ href: null }} />
-      <Tabs.Screen name="settings" options={{ href: null }} />
-      <Tabs.Screen name="shout/[id]" options={{ href: null }} />
-      <Tabs.Screen name="shout-detail" options={{ href: null }} />
-      <Tabs.Screen name="profile-edit" options={{ href: null }} />
-      <Tabs.Screen name="connection-detail" options={{ href: null }} />
-      <Tabs.Screen name="onboarding-contacts" options={{ href: null }} />
+      {/* Screens without a tab button. Don't use `href: null` here: since
+          expo-router 58 it marks the screen `hidden`, and focusing a hidden
+          tab redirects to Home — so Settings, Edit Profile, chats etc. bounced
+          straight back to the Home tab. Hide only the button instead. */}
+      <Tabs.Screen name="chat" options={HIDDEN_TAB} />
+      <Tabs.Screen name="settings" options={HIDDEN_TAB} />
+      <Tabs.Screen name="change-password" options={HIDDEN_TAB} />
+      <Tabs.Screen name="shout/[id]" options={HIDDEN_TAB} />
+      <Tabs.Screen name="shout-detail" options={HIDDEN_TAB} />
+      <Tabs.Screen name="profile-edit" options={HIDDEN_TAB} />
+      <Tabs.Screen name="connection-detail" options={HIDDEN_TAB} />
     </Tabs>
   );
 }

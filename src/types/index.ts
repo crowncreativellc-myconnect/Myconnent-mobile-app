@@ -6,14 +6,16 @@ export type UserStatus = 'active' | 'inactive' | 'suspended';
 
 export interface UserProfile {
   id: string;
-  email: string;
+  /** Only present on your own profile (get_my_profile); private to others. */
+  email?: string;
   full_name: string;
   avatar_url: string | null;
   headline: string | null;
   location: string | null;
   bio: string | null;
   skill_tags: string[];
-  trust_score: number; // 0–100
+  /** 0–100. Always on your own profile; for others, look it up with useTrustScores(). */
+  trust_score?: number;
   trust_tier: TrustTier;
   konnect_points: number;
   completion_rate: number; // 0–1
@@ -27,7 +29,16 @@ export interface UserProfile {
   joined_at: string;
   last_active_at: string;
   subscription_tier?: SubscriptionTier;
+  // Settings → Privacy & Trust (see src/lib/privacySettings.ts)
+  trust_score_visibility?: TrustScoreVisibility;
+  shout_permission?: ShoutPermission;
+  review_visibility?: ReviewVisibility;
+  contact_discovery?: boolean;
 }
+
+export type TrustScoreVisibility = 'everyone' | 'network' | 'circle' | 'only_me';
+export type ShoutPermission = 'anyone' | 'network' | 'circle' | 'nobody';
+export type ReviewVisibility = 'everyone' | 'circle' | 'score_only' | 'only_me';
 
 // ─── Subscription ────────────────────────────────────────────────────────────
 
@@ -183,7 +194,8 @@ export interface TrustPathHop {
   user_id: string;
   full_name: string;
   trust_tier: TrustTier;
-  trust_score: number;
+  /** Never stored; null unless the viewer may see it (see useTrustScores). */
+  trust_score?: number | null;
   avatar_url: string | null;
   degree: MatchDegree;
   // When true, this hop is a synthetic bridge through one or more shared
@@ -244,7 +256,12 @@ export type ApiResult<T> = ApiSuccess<T> | ApiError;
 
 export type RootStackParamList = {
   '(auth)/login': undefined;
-  '(auth)/register': undefined;
+  '(auth)/welcome': undefined;
+  '(auth)/sign-up': { mode?: 'signin' };
+  'accept-invite': { t?: string };
+  '(onboarding)/circle-intro': undefined;
+  '(onboarding)/pick-people': { source?: 'contacts' | 'manual' };
+  '(onboarding)/send-invites': undefined;
   '(auth)/forgot-password': undefined;
   '(app)/index': undefined;
   '(app)/profile': { userId?: string };
@@ -340,7 +357,8 @@ export interface ContactCard {
   headline: string;
   avatar_url: string | null;
   trust_tier: TrustTier;
-  trust_score: number;
+  /** null when the owner's privacy setting hides it from you */
+  trust_score: number | null;
   linkedin_url?: string;
   website_url?: string;
 }

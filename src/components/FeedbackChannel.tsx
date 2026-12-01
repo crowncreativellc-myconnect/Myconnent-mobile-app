@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import { Avatar } from './Avatar';
 import { useFeedbackChannel } from '../hooks/useFeedbackChannel';
 import { formatRelativeTime } from '../utils';
 import type { FeedbackMessage, TrustTier } from '../types';
+import { Button } from './Button';
 
 interface ParticipantInfo {
   id: string;
@@ -27,33 +28,6 @@ interface FeedbackChannelProps {
   participantProfiles: Record<string, ParticipantInfo>;
   isActive?: boolean;
 }
-
-const STUB_MESSAGES: FeedbackMessage[] = [
-  {
-    id: 'sys-1',
-    shout_id: 'stub',
-    sender_id: null,
-    body: 'Connection approved — contact cards have been exchanged. You can now communicate privately.',
-    is_system_message: true,
-    created_at: new Date(Date.now() - 1000 * 60 * 10).toISOString(),
-  },
-  {
-    id: 'msg-1',
-    shout_id: 'stub',
-    sender_id: 'user-2',
-    body: 'Hi! Looking forward to connecting. Would Thursday work for a quick call?',
-    is_system_message: false,
-    created_at: new Date(Date.now() - 1000 * 60 * 8).toISOString(),
-  },
-  {
-    id: 'msg-2',
-    shout_id: 'stub',
-    sender_id: 'user-3',
-    body: 'Thursday works great — 2 PM EST?',
-    is_system_message: false,
-    created_at: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
-  },
-];
 
 export function FeedbackChannel({
   shoutId,
@@ -78,7 +52,7 @@ export function FeedbackChannel({
         setMessages(channel.messages);
         setChannelActive(channel.is_active);
       } else {
-        setMessages(STUB_MESSAGES);
+        setMessages([]);
       }
     });
 
@@ -201,16 +175,7 @@ export function FeedbackChannel({
           </Text>
         </View>
         {channelActive && (
-          <TouchableOpacity
-            onPress={handleMarkComplete}
-            disabled={isClosing}
-            className="bg-konnect-gold/20 border border-konnect-gold/40 rounded-lg px-3 py-1.5"
-            activeOpacity={0.8}
-          >
-            <Text className="text-konnect-gold text-xs font-semibold">
-              {isClosing ? 'Closing…' : 'Mark Complete'}
-            </Text>
-          </TouchableOpacity>
+          <Button label={isClosing ? 'Closing…' : 'Mark Complete'} size="sm" onPress={handleMarkComplete} isLoading={isClosing} />
         )}
       </View>
 

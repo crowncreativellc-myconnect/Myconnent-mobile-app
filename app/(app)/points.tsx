@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,17 +10,10 @@ import { Card } from '../../src/components/Card';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { PointsIcon as PointsTabIcon } from '../../src/components/TabIcons';
 import { useSession } from '../../src/hooks/useSession';
+import { db } from '../../src/lib/supabase';
 import { formatRelativeTime, useReduceMotion } from '../../src/utils';
 import { useTheme } from '../../src/hooks/useTheme';
 import type { PointsLedgerEntry, TrustTier } from '../../src/types';
-
-const STUB_LEDGER: PointsLedgerEntry[] = [
-  { id: 'l1', user_id: 'me', event_type: 'completion', delta: 50, balance_after: 340, reference_id: 'shout-1', description: 'Completed: Contract review for Marcus Webb', created_at: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString() },
-  { id: 'l2', user_id: 'me', event_type: 'strong_review', delta: 20, balance_after: 290, reference_id: 'review-1', description: 'Received 5-star review from Marcus Webb', created_at: new Date(Date.now() - 1000 * 60 * 60 * 3).toISOString() },
-  { id: 'l3', user_id: 'me', event_type: 'fast_response', delta: 5, balance_after: 270, reference_id: 'shout-2', description: 'Fast response bonus — responded within 1 hour', created_at: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString() },
-  { id: 'l4', user_id: 'me', event_type: 'streak_bonus', delta: 40, balance_after: 265, reference_id: null, description: 'Monthly streak bonus — 3 completions this month', created_at: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString() },
-  { id: 'l5', user_id: 'me', event_type: 'referral_completion', delta: 30, balance_after: 225, reference_id: 'ref-1', description: 'Referral bonus — Alex Kimura completed first job', created_at: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString() },
-];
 
 const TIER_THRESHOLDS: { tier: TrustTier; minPoints: number; label: string }[] = [
   { tier: 'Member', minPoints: 0, label: '0 pts' },
@@ -81,6 +74,28 @@ export default function PointsScreen() {
   const points = profile?.konnect_points ?? 0;
   const tier = profile?.trust_tier ?? 'Member';
   const trustScore = profile?.trust_score ?? 0;
+
+  const [ledger, setLedger] = useState<PointsLedgerEntry[]>([]);
+  const [ledgerLoaded, setLedgerLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!profile?.id) return;
+    let cancelled = false;
+    db.points_ledger()
+      .select('*')
+      .eq('user_id', profile.id)
+      .order('created_at', { ascending: false })
+      .limit(25)
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) console.warn('[points] ledger load failed:', error.message);
+        setLedger((data ?? []) as PointsLedgerEntry[]);
+        setLedgerLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.id, points]);
 
   // Count-up animation
   const countAnim = useRef(new Animated.Value(0)).current;
@@ -196,7 +211,7 @@ export default function PointsScreen() {
 
         {/* How to earn */}
         <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
-          <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold', fontSize: 18, marginBottom: 12 }}>
+          <Text style={{ color: colors.textPrimary, fontFamily: 'SpaceGrotesk-Bold', fontSize: 18, marginBottom: 12 }}>
             How to earn
           </Text>
           <Card variant="bordered">
@@ -211,9 +226,9 @@ export default function PointsScreen() {
                   borderBottomColor: colors.border,
                 }}
               >
-                <PointsIcon type={way.iconType} size={44} />
+                <PointsIcon type={way.iconType} size={48} />
                 <Text style={{ flex: 1, color: colors.textSecondary, fontSize: 14, marginLeft: 12 }}>{way.label}</Text>
-                <Text style={{ color: '#10B981', fontSize: 14, fontFamily: 'Inter-Bold' }}>{way.points}</Text>
+                <Text style={{ color: colors.accentText, fontSize: 14, fontFamily: 'Inter-Bold' }}>{way.points}</Text>
               </View>
             ))}
           </Card>
@@ -221,12 +236,19 @@ export default function PointsScreen() {
 
         {/* Ledger — staggered entries */}
         <View style={{ paddingHorizontal: 20 }}>
-          <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold', fontSize: 18, marginBottom: 12 }}>
+          <Text style={{ color: colors.textPrimary, fontFamily: 'SpaceGrotesk-Bold', fontSize: 18, marginBottom: 12 }}>
             Recent activity
           </Text>
-          {STUB_LEDGER.map((entry, index) => (
+          {ledger.map((entry, index) => (
             <AnimatedLedgerEntry key={entry.id} entry={entry} index={index} />
           ))}
+          {ledgerLoaded && ledger.length === 0 && (
+            <Card variant="bordered">
+              <Text style={{ color: colors.textMuted, fontSize: 14, textAlign: 'center' }}>
+                No points yet. Complete a job or invite someone you trust to start earning.
+              </Text>
+            </Card>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>

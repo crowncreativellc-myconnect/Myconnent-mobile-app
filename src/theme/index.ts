@@ -20,9 +20,50 @@ export interface ThemeColors {
   goldText: string;
   goldSubText: string;
   goldTrack: string;
+  // ─── Buttons & links (theme-aware; see brand tokens below) ────────────────
+  buttonPrimaryFill: string;
+  buttonPrimaryText: string;
+  buttonSecondaryBorder: string;
+  buttonSecondaryText: string;
+  buttonDisabledFill: string;
+  buttonDisabledText: string;
+  link: string;
+  linkPressed: string;
+  // ─── Accent (chips, pills, highlights) ────────────────────────────────────
+  /** Teal on dark; a darker teal on light screens (teal text is unreadable on white). */
+  accentText: string;
+  accentSoft: string;
+  accentBorder: string;
   isDark: boolean;
   statusBar: 'light' | 'dark';
 }
+
+// ─── Brand tokens ─────────────────────────────────────────────────────────────
+// Source: assets/brand/mykonnect-button-styles.svg.
+// Teal is light: use it for fills and the logo rings, never for text or thin
+// lines on light backgrounds.
+export const brand = {
+  navy: '#0B1630',
+  teal: '#5EE0C1',
+  link: '#9CC0FF',
+  disabledFill: '#26395E',
+  disabledText: '#8A97B0',
+  white: '#FFFFFF',
+  /** Link colour for light screens — #9CC0FF on white is only ~1.9:1. */
+  linkOnLight: '#2F5BB7',
+  /** Teal for text on light screens (~5:1 on white). */
+  tealOnLight: '#0B7A63',
+} as const;
+
+// ─── Fonts ────────────────────────────────────────────────────────────────────
+// Names registered with useFonts() in app/_layout.tsx.
+export const fonts = {
+  heading: 'SpaceGrotesk-Bold',
+  body: 'Inter',
+  bodyMedium: 'Inter-Medium',
+  bodySemiBold: 'Inter-SemiBold',
+  bodyBold: 'Inter-Bold',
+} as const;
 
 export const darkColors: ThemeColors = {
   bg: '#0F1628',
@@ -46,6 +87,17 @@ export const darkColors: ThemeColors = {
   goldText: '#F6C90E',
   goldSubText: 'rgba(246,201,14,0.7)',
   goldTrack: 'rgba(255,255,255,0.10)',
+  buttonPrimaryFill: brand.teal,
+  buttonPrimaryText: brand.navy,
+  buttonSecondaryBorder: brand.teal,
+  buttonSecondaryText: brand.white,
+  buttonDisabledFill: brand.disabledFill,
+  buttonDisabledText: brand.disabledText,
+  link: brand.link,
+  linkPressed: brand.white,
+  accentText: brand.teal,
+  accentSoft: 'rgba(94,224,193,0.12)',
+  accentBorder: 'rgba(94,224,193,0.35)',
   isDark: true,
   statusBar: 'light',
 };
@@ -72,6 +124,18 @@ export const lightColors: ThemeColors = {
   goldText: '#92400E',
   goldSubText: 'rgba(146,64,14,0.75)',
   goldTrack: 'rgba(146,64,14,0.15)',
+  buttonPrimaryFill: brand.teal,
+  buttonPrimaryText: brand.navy,
+  // A 2px teal line / white text disappears on light screens — use navy.
+  buttonSecondaryBorder: brand.navy,
+  buttonSecondaryText: brand.navy,
+  buttonDisabledFill: brand.disabledFill,
+  buttonDisabledText: brand.disabledText,
+  link: brand.linkOnLight,
+  linkPressed: brand.navy,
+  accentText: brand.tealOnLight,
+  accentSoft: 'rgba(94,224,193,0.16)',
+  accentBorder: 'rgba(11,122,99,0.30)',
   isDark: false,
   statusBar: 'dark',
 };

@@ -61,11 +61,14 @@ export function formatCurrency(cents: number): string {
 
 // ─── Trust Tier Helpers ───────────────────────────────────────────────────────
 
+// Brand palette (src/theme). Used for tier rings and outline badges.
+// Founding is also teal, but its badge is a solid teal pill (see TrustBadge)
+// so it reads as the top tier.
 export const TRUST_TIER_COLORS: Record<TrustTier, string> = {
-  Member: '#94A3B8',      // silver
-  Connector: '#4F6EF7',   // blue
-  Trusted: '#7C3AED',     // violet
-  Founding: '#F6C90E',    // gold
+  Member: '#8A97B0',      // slate
+  Connector: '#9CC0FF',   // brand link blue
+  Trusted: '#5EE0C1',     // brand teal
+  Founding: '#5EE0C1',    // brand teal (solid badge)
 };
 
 export const TRUST_TIER_ORDER: Record<TrustTier, number> = {

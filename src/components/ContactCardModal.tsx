@@ -1,14 +1,14 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   View,
   Text,
   Modal,
-  TouchableOpacity,
   TouchableWithoutFeedback,
   Animated,
   ScrollView,
 } from 'react-native';
 import { Avatar } from './Avatar';
+import { Button } from './Button';
 import { TrustBadge, TrustScoreBar } from './TrustBadge';
 import type { ContactCard } from '../types';
 
@@ -38,6 +38,8 @@ export function ContactCardModal({
   onClose,
 }: ContactCardModalProps) {
   const slideAnim = useRef(new Animated.Value(500)).current;
+  // get_contact_cards returns null when their setting hides the score from you.
+  const showScore = contactCard.trust_score != null;
 
   useEffect(() => {
     if (visible) {
@@ -83,11 +85,11 @@ export function ContactCardModal({
                     size="xl"
                     showTierRing
                   />
-                  <Text className="text-text-primary text-xl font-bold mt-4 text-center">
+                  <Text className="text-text-primary text-xl font-heading mt-4 text-center">
                     {contactCard.full_name}
                   </Text>
                   <View className="mt-2">
-                    <TrustBadge tier={contactCard.trust_tier} score={contactCard.trust_score} showScore />
+                    <TrustBadge tier={contactCard.trust_tier} score={contactCard.trust_score ?? 0} showScore={showScore} />
                   </View>
                   <Text className="text-text-secondary text-sm mt-2 text-center">
                     {contactCard.headline}
@@ -95,11 +97,13 @@ export function ContactCardModal({
                 </View>
 
                 {/* Trust score bar */}
-                <TrustScoreBar
-                  score={contactCard.trust_score}
-                  tier={contactCard.trust_tier}
-                  className="mb-5"
-                />
+                {showScore && (
+                  <TrustScoreBar
+                    score={contactCard.trust_score ?? 0}
+                    tier={contactCard.trust_tier}
+                    className="mb-5"
+                  />
+                )}
 
                 {/* Contact details */}
                 <View className="bg-surface-elevated rounded-2xl p-4 mb-4 border border-surface-border">
@@ -118,20 +122,8 @@ export function ContactCardModal({
 
               {/* Actions */}
               <View className="px-6 pb-8 pt-2 gap-y-3">
-                <TouchableOpacity
-                  onPress={() => onSave(contactCard)}
-                  className="bg-brand-accent rounded-2xl py-4 items-center"
-                  activeOpacity={0.85}
-                >
-                  <Text className="text-white text-base font-bold">Save to Phone Contacts</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={onClose}
-                  className="bg-surface-elevated border border-surface-border rounded-2xl py-3.5 items-center"
-                  activeOpacity={0.8}
-                >
-                  <Text className="text-text-secondary text-base font-medium">Close</Text>
-                </TouchableOpacity>
+                <Button label="Save to Phone Contacts" onPress={() => onSave(contactCard)} />
+                <Button label="Close" variant="secondary" onPress={onClose} />
               </View>
             </Animated.View>
           </TouchableWithoutFeedback>
