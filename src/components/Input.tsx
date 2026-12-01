@@ -102,7 +102,11 @@ export const Input = forwardRef<TextInputInstance, InputProps>(function Input(
         <TextInput
           ref={ref}
           placeholderTextColor="#4A5578"
-          className={cn('flex-1 text-text-primary text-base py-3.5', inputClassName)}
+          // Font size is set in `style`, not via `text-base`: that class also
+          // sets lineHeight 24, and on iOS a lineHeight on a single-line
+          // TextInput pushes the glyphs down so descenders (g, j, p, y) clip.
+          className={cn('flex-1 text-text-primary py-3.5', inputClassName)}
+          style={{ fontSize: 16, includeFontPadding: false, textAlignVertical: props.multiline ? 'top' : 'center' }}
           onFocus={(e) => {
             setIsFocused(true);
             props.onFocus?.(e);
