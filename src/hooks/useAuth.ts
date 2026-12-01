@@ -233,21 +233,63 @@ export function useAuth() {
     }
   }, [clearAuth, setLoading]);
 
-  // ─── Reset Password ─────────────────────────────────────────────────────────
-  const resetPassword = useCallback(
+  // ─── Reset Password (code-based) ────────────────────────────────────────────
+  // Supabase's "Reset Password" email template must include {{ .Token }} so
+  // the email carries a code instead of (only) a link. Code-based reset needs
+  // no deep link or redirect-URL allowlist, and also lets passwordless
+  // (code sign-up) accounts set a password for the first time.
+  const sendPasswordResetCode = useCallback(
     async (email: string): Promise<ApiResult<null>> => {
       try {
-        const { error } = await supabase.auth.resetPasswordForEmail(
-          email.trim().toLowerCase(),
-          { redirectTo: 'myconnect://reset-password' },
-        );
-
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase());
         if (error) throw error;
         return { data: null, error: null };
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Password reset failed';
+        const message = err instanceof Error ? err.message : 'Could not send the reset code';
         return { data: null, error: { message } };
       }
+    },
+    [],
+  );
+
+  // Verifies the recovery code (which signs the user in) and immediately sets
+  // the new password. Both happen in one call because the (auth) layout
+  // redirects into the app as soon as a session lands.
+  const resetPasswordWithCode = useCallback(
+    async (email: string, code: string, newPassword: string): Promise<ApiResult<null>> => {
+      setLoading(true);
+      try {
+        const { error: verifyError } = await supabase.auth.verifyOtp({
+          email: email.trim().toLowerCase(),
+          token: code.trim(),
+          type: 'recovery',
+        });
+        if (verifyError) {
+          const message = /expired|invalid/i.test(verifyError.message)
+            ? 'That code is wrong or has expired. Check it or send a new one.'
+            : verifyError.message;
+          return { data: null, error: { message } };
+        }
+        const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+        if (updateError) {
+          return {
+            data: null,
+            error: { message: `You're signed in, but the new password wasn't saved: ${updateError.message}. You can set it in Settings.` },
+          };
+        }
+        return { data: null, error: null };
+      } finally {
+        setLoading(false);
+      }
+    },
+    [setLoading],
+  );
+
+  // Signed-in users (including passwordless accounts) set a password directly.
+  const updatePassword = useCallback(
+    async (newPassword: string): Promise<ApiResult<null>> => {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      return error ? { data: null, error: { message: error.message } } : { data: null, error: null };
     },
     [],
   );
@@ -264,7 +306,9 @@ export function useAuth() {
     verifyEmailCode,
     signOut,
     deleteAccount,
-    resetPassword,
+    sendPasswordResetCode,
+    resetPasswordWithCode,
+    updatePassword,
     refreshProfile: () => session?.user?.id ? fetchProfile(session.user.id) : Promise.resolve({ data: null, error: { message: 'No session' } }),
   };
 }

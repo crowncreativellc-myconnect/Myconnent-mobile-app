@@ -166,7 +166,7 @@ const SHEET_DEFS = {
 
 export default function SettingsScreen() {
   const { profile } = useSession();
-  const { signOut, deleteAccount } = useAuth();
+  const { signOut, deleteAccount, updatePassword } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
   const { colors } = useTheme();
   const [notifications, setNotifications] = useState({
@@ -237,16 +237,25 @@ export default function SettingsScreen() {
     );
   };
 
-  const handleChangePassword = async () => {
-    if (!profile?.email) return;
-    const { error } = await supabase.auth.resetPasswordForEmail(profile.email, {
-      redirectTo: 'myconnect://reset-password',
-    });
-    if (error) {
-      Alert.alert('Error', error.message);
-    } else {
-      Alert.alert('Check your inbox', `A password reset link has been sent to ${profile.email}.`);
-    }
+  // Already signed in, so set the password directly. Also how accounts
+  // created with an email code (no password yet) add one.
+  const handleChangePassword = () => {
+    Alert.prompt(
+      'Set Password',
+      'Enter a new password (at least 8 characters).',
+      async (newPassword) => {
+        if (!newPassword || newPassword.length < 8) {
+          Alert.alert('Too short', 'Use at least 8 characters.');
+          return;
+        }
+        const result = await updatePassword(newPassword);
+        Alert.alert(
+          result.error ? 'Couldn\'t update password' : 'Password updated',
+          result.error?.message ?? 'You can now sign in with your email and this password.',
+        );
+      },
+      'secure-text',
+    );
   };
 
   const handleChangeEmail = () => {
@@ -350,7 +359,7 @@ export default function SettingsScreen() {
           <Card variant="bordered">
             <SettingRow colors={colors} label="Edit Profile" onPress={() => router.push('/(app)/profile-edit')} />
             <SettingRow colors={colors} label="Change Email" onPress={handleChangeEmail} />
-            <SettingRow colors={colors} label="Change Password" onPress={handleChangePassword} />
+            <SettingRow colors={colors} label="Set / Change Password" onPress={handleChangePassword} />
             <SettingRow colors={colors} label="Subscription" value={profile?.is_premium ? 'Premium' : 'Free'} onPress={() => {}} />
           </Card>
         </View>
