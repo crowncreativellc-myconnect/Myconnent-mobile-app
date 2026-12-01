@@ -17,7 +17,10 @@
         "NSPhotoLibraryUsageDescription": "MyKonnect uses your photo library for profile pictures.",
         "ITSAppUsesNonExemptEncryption": false,
         "NSContactsUsageDescription": "MyKonnect uses your contacts so you can invite people to your Circle of Trust and save connections you approve."
-      }
+      },
+      "associatedDomains": [
+        "applinks:mykonnect-app.com"
+      ]
     },
     "android": {
       "adaptiveIcon": {

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>You're invited to MyKonnect</title>
+  <meta name="description" content="Someone added you to their Circle of Trust on MyKonnect.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0B1630">
+  <meta property="og:title" content="You're invited to MyKonnect">
+  <meta property="og:description" content="Someone added you to their Circle of Trust. Get help through friends, not strangers.">
+  <meta property="og:image" content="https://mykonnect-app.com/assets/app-icon.png">
+  <link rel="icon" href="/assets/app-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="MyKonnect home"><img src="/assets/logo-on-dark.svg" alt="MyKonnect" width="138" height="28"></a>
+    </div>
+  </header>
+
+  <main class="invite" id="main">
+    <div class="invite-card" aria-live="polite">
+      <!-- Filled in by invite.js -->
+      <div id="avatar" class="avatar" aria-hidden="true">
+        <img src="/assets/mark.svg" alt="" width="56" height="56" style="width:56px">
+      </div>
+
+      <div id="state-loading">
+        <h1>You're invited</h1>
+        <p class="muted">Loading your invite…</p>
+      </div>
+
+      <div id="state-found" hidden>
+        <h1 id="headline">You're invited</h1>
+        <p id="subline" class="muted">They added you to their Circle of Trust on MyKonnect, where people get help through friends, not strangers.</p>
+      </div>
+
+      <div id="state-missing" hidden>
+        <h1>This invite isn't available</h1>
+        <p class="muted">It may have been used already, or the link was cut off. Ask the person who invited you to send it again.</p>
+      </div>
+
+      <div class="btn-row">
+        <a id="open-app" class="btn btn-primary" href="#">Open in MyKonnect</a>
+        <a class="btn btn-secondary" data-get-app data-label-download="Get the app" data-label-request="Request beta access" href="#">Get the app</a>
+      </div>
+
+      <p class="invite-help" id="help">
+        Already installed the app but this page opened instead? Open MyKonnect, tap
+        <strong>“I was invited by someone”</strong> and paste this page's link.
+      </p>
+    </div>
+  </main>
+
+  <script src="/assets/config.js"></script>
+  <script src="/assets/site.js"></script>
+  <script src="/assets/invite.js"></script>
+</body>
+</html>

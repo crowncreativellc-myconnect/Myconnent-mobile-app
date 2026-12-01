@@ -16,23 +16,24 @@ import { LINKS } from '../lib/links';
 import type { ApiResult } from '../types';
 
 /**
- * Base for personal invite links. In Expo Go this is
- * exp://<lan-ip>:8081/--/invite; in builds myconnect://invite. The server
- * appends /<token>, and uses its own INVITE_LINK_BASE instead once a real
- * domain is configured.
+ * Base for invite links: the website (EXPO_PUBLIC_INVITE_LINK_BASE, e.g.
+ * https://mykonnect-app.com/invite) when configured; otherwise the app's own
+ * scheme (exp://<lan-ip>:8081/--/invite in Expo Go, myconnect://invite in
+ * builds). The circle-invites function prefers its own INVITE_LINK_BASE
+ * secret for emailed links.
  */
 export function inviteLinkBase(): string {
-  return Linking.createURL('invite');
+  return LINKS.inviteBase ?? Linking.createURL('invite');
 }
 
 /** A specific invite's link: <base>/<token>. */
 export function inviteLinkFor(token: string): string {
-  return Linking.createURL(`invite/${token}`);
+  return `${inviteLinkBase()}/${token}`;
 }
 
 /** The user's reusable link (personal invite code), for "Share invite link". */
 export function personalInviteLink(inviteCode: string): string {
-  return Linking.createURL(`invite/${inviteCode}`);
+  return `${inviteLinkBase()}/${inviteCode}`;
 }
 
 async function callCircleFunction<T>(body: Record<string, unknown>): Promise<ApiResult<T>> {

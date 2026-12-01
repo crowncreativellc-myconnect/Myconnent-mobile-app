@@ -1,0 +1,12 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["APPLE_TEAM_ID.com.myconnect.app"],
+        "components": [
+          { "/": "/invite/*", "comment": "Circle of Trust invite links open the app" }
+        ]
+      }
+    ]
+  }
+}
