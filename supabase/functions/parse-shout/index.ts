@@ -22,8 +22,41 @@ type MatchDegree = 1 | 2 | 3 | 4 | 5 | 6;
 
 interface ParseRequest {
   raw_text: string;
-  author_id?: string;       // when provided, we also run the match phase
-  subscription_tier?: 'free' | 'premium' | 'corporate';
+  // Older app builds also send author_id / subscription_tier. Both are
+  // IGNORED: the author is the authenticated caller and the tier is read
+  // from their profile, so a client can't match as someone else or claim a
+  // plan it hasn't paid for.
+}
+
+type SubscriptionTier = 'free' | 'premium' | 'corporate';
+
+/**
+ * Resolves the caller from their JWT and reads their plan from the database.
+ * The anon key is itself a valid JWT, so getUser() (not just "a JWT was
+ * sent") is what proves a real signed-in user.
+ */
+async function resolveCaller(req: Request): Promise<{ userId: string; tier: SubscriptionTier } | null> {
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const authHeader = req.headers.get('Authorization') ?? '';
+  if (!supabaseUrl || !anonKey || !serviceKey || !authHeader.startsWith('Bearer ')) return null;
+
+  const userClient = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: authHeader } },
+    auth: { persistSession: false },
+  });
+  const { data, error } = await userClient.auth.getUser();
+  if (error || !data.user) return null;
+
+  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  const { data: profile } = await admin
+    .from('profiles')
+    .select('is_premium')
+    .eq('id', data.user.id)
+    .single();
+
+  return { userId: data.user.id, tier: profile?.is_premium ? 'premium' : 'free' };
 }
 
 interface TrustPathHop {
@@ -63,7 +96,7 @@ const corsHeaders = {
 };
 
 // ─── Max-degree resolver (mirrors getMaxDegreeForUser) ────────────────────────
-function getMaxDegreeForUser(tier: 'free' | 'premium' | 'corporate'): MatchDegree {
+function getMaxDegreeForUser(tier: SubscriptionTier): MatchDegree {
   if (tier === 'corporate' && FEATURE_FLAGS.DEGREE_5_6_MATCHING) return 6;
   if ((tier === 'corporate' || tier === 'premium') && FEATURE_FLAGS.DEGREE_3_4_MATCHING) return 4;
   return 2;
@@ -75,8 +108,16 @@ serve(async (req: Request) => {
   }
 
   try {
+    const caller = await resolveCaller(req);
+    if (!caller) {
+      return new Response(JSON.stringify({ error: 'Not signed in' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     const body = (await req.json()) as ParseRequest;
-    const { raw_text, author_id, subscription_tier = 'free' } = body;
+    const { raw_text } = body;
 
     if (!raw_text || raw_text.trim().length < 5) {
       return new Response(
@@ -170,22 +211,16 @@ Always write draft_text in clear professional English regardless of input slang.
     const parsed: ParseResponse = JSON.parse(jsonText);
 
     // ─── Phase 2: degree-expansion matching ────────────────────────────────
-    // Only run when the caller supplied an author_id. The matching phase is
-    // best-effort — any failure here falls through and the parse result is
+    // Always matches as the authenticated caller, at the tier stored on their
+    // profile. Best-effort: any failure falls through and the parse result is
     // still returned.
-    if (author_id) {
-      try {
-        const matches = await findMatchesForShout(
-          author_id,
-          parsed.skill_tags,
-          subscription_tier,
-        );
-        if (matches.length > 0) {
-          parsed.matches = matches;
-        }
-      } catch (matchErr) {
-        console.error('[parse-shout] match phase failed:', matchErr);
+    try {
+      const matches = await findMatchesForShout(caller.userId, parsed.skill_tags, caller.tier);
+      if (matches.length > 0) {
+        parsed.matches = matches;
       }
+    } catch (matchErr) {
+      console.error('[parse-shout] match phase failed:', matchErr);
     }
 
     return new Response(JSON.stringify(parsed), {
@@ -214,7 +249,7 @@ Always write draft_text in clear professional English regardless of input slang.
 async function findMatchesForShout(
   authorId: string,
   skillTags: string[],
-  subscriptionTier: 'free' | 'premium' | 'corporate',
+  subscriptionTier: SubscriptionTier,
 ): Promise<MatchPreview[]> {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey  = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');

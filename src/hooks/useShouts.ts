@@ -325,20 +325,17 @@ export function useShouts() {
   }, [fetchFeed]);
 
   // ─── Parse Raw Input (calls Edge Function) ──────────────────────────────────
-  // The edge function also runs the degree-expansion match phase when given an
-  // author_id and subscription_tier, returning `matches` alongside the parse.
+  // The edge function also runs the degree-expansion match phase and returns
+  // `matches` alongside the parse. It identifies the author from the session
+  // JWT and reads their plan from the database, so neither is sent here.
   const parseInput = useCallback(
     async (rawText: string): Promise<ApiResult<ShoutParseResult>> => {
       setParsing(true);
       try {
         const { data, error } = await invokeEdgeFunction<
-          { raw_text: string; author_id?: string; subscription_tier?: SubscriptionTier },
+          { raw_text: string },
           ShoutParseResult
-        >('parse-shout', {
-          raw_text: rawText,
-          author_id: userId,
-          subscription_tier: subscriptionTier,
-        });
+        >('parse-shout', { raw_text: rawText });
 
         if (error) throw error;
         if (!data) throw new Error('No parse result returned');
@@ -352,7 +349,7 @@ export function useShouts() {
         setParsing(false);
       }
     },
-    [setParsing, setDraftParse, userId, subscriptionTier],
+    [setParsing, setDraftParse],
   );
 
   // ─── Create Shout ───────────────────────────────────────────────────────────
