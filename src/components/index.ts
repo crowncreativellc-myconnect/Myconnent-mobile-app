@@ -18,3 +18,4 @@ export { ShoutIcon } from './ShoutIcon';
 export { PointsIcon, CompleteJobIcon, StrongReviewIcon, ReferralIcon, FastResponseIcon, MonthlyStreakIcon } from './PointsIcons';
 export { StepProgress } from './StepProgress';
 export { TextLink } from './TextLink';
+export { CircleRequestsCard } from './CircleRequestsCard';

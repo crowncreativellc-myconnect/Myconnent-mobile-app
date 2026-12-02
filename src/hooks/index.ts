@@ -13,3 +13,4 @@ export { useFinishOnboarding } from './useFinishOnboarding';
 export { usePrivacySettings } from './usePrivacySettings';
 export { useTrustScores } from './useVisibleTrustScores';
 export { useSubscription } from './useSubscription';
+export { useCircleRequests } from './useCircleRequests';

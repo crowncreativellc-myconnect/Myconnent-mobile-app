@@ -27,6 +27,8 @@ import { brand } from '../../src/theme';
 import { ShoutIcon } from '../../src/components/ShoutIcon';
 import { useTheme } from '../../src/hooks/useTheme';
 import { CircleOfTrustCard } from '../../src/components/CircleOfTrustCard';
+import { CircleRequestsCard } from '../../src/components/CircleRequestsCard';
+import { refreshCircleRequests } from '../../src/hooks/useCircleRequests';
 import { SetupChecklist, type ChecklistItem } from '../../src/components/SetupChecklist';
 import { useCircle } from '../../src/hooks/useCircle';
 import { useCircleStore } from '../../src/store/circleStore';
@@ -258,6 +260,7 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         )}
+        <CircleRequestsCard />
         <CircleOfTrustCard
           invites={invites}
           onAddSomeone={goAddSomeone}
@@ -341,6 +344,7 @@ export default function HomeScreen() {
             onRefresh={() => {
               void refreshFeed();
               void refreshCircle();
+              void refreshCircleRequests();
             }}
             tintColor="#4F6EF7"
           />
