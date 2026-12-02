@@ -6,7 +6,8 @@ interface ChatInputProps {
   onSend: (body: string) => void;
   isScreening: boolean;
   isLocked: boolean;
-  onMarkComplete: () => void;
+  /** Shown only to the person who posted the shout-out. */
+  onMarkComplete?: () => void;
   // Payment integration — provider-only "$" button.
   showPaymentButton?: boolean;
   onOpenPaymentComposer?: () => void;
@@ -74,6 +75,7 @@ export function ChatInput({
       }}
     >
       {/* Mark Job Complete */}
+      {onMarkComplete && (
       <TouchableOpacity
         onPress={handleMarkComplete}
         style={{
@@ -95,6 +97,7 @@ export function ChatInput({
           Mark Job Complete
         </Text>
       </TouchableOpacity>
+      )}
 
       {/* Input row */}
       <View

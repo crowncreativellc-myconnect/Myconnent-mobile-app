@@ -5,6 +5,8 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { effectiveTier, type SubscriptionTier } from '../_shared/subscriptionTier.ts';
+import { bridgeFactor, fuzzySkillFit, type SkillFit } from '../_shared/skillMatch.ts';
+import { aiSkillFits } from '../_shared/aiMatch.ts';
 
 // ─── Feature flags (mirrored from src/constants/featureFlags.ts) ──────────────
 // IMPORTANT: keep these in sync with the client-side flags. Flipping a flag
@@ -14,15 +16,22 @@ const FEATURE_FLAGS = {
   DEGREE_5_6_MATCHING: false,
 } as const;
 
-// Degree-1 score threshold: if the top 1st-degree match clears this bar, we
-// stop and return. Otherwise we expand to degree 2 (and further if premium).
-const STOP_EXPANSION_THRESHOLD = 0.65;
+// A person must fit the request at least this well (0–1) to be matched (and
+// pushed). 0.5 keeps "closely related" (AI 0.7) and drops "loosely related"
+// (AI 0.4), e.g. a wedding planner for a wedding videography request.
+const MIN_FIT = 0.5;
+// Most people sent to the AI matcher in one request (closest degrees first).
+const MAX_AI_CANDIDATES = 120;
+// Model for the parse step. (Semantic matching: see _shared/aiMatch.ts.)
+const PARSE_MODEL = 'claude-haiku-4-5-20251001';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 type MatchDegree = 1 | 2 | 3 | 4 | 5 | 6;
 
 interface ParseRequest {
-  raw_text: string;
+  raw_text?: string;
+  /** Re-run parsing + matching for one of the caller's own active shouts. */
+  rematch_shout_id?: string;
   // Older app builds also send author_id / subscription_tier. Both are
   // IGNORED: the author is the authenticated caller and the tier is read
   // from their profile, so a client can't match as someone else or claim a
@@ -135,41 +144,25 @@ async function maskHiddenTrustScores(
   }));
 }
 
-serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
 
-  try {
-    const caller = await resolveCaller(req);
-    if (!caller) {
-      return new Response(JSON.stringify({ error: 'Not signed in' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
+// Vague tags that match everyone and help no one.
+const CATCH_ALL_TAGS = new Set([
+  'professional_services', 'services', 'service', 'general_help', 'help', 'general', 'other',
+  'misc', 'miscellaneous', 'support', 'assistance', 'freelance', 'consulting',
+]);
 
-    const body = (await req.json()) as ParseRequest;
-    const { raw_text } = body;
-
-    if (!raw_text || raw_text.trim().length < 5) {
-      return new Response(
-        JSON.stringify({ error: 'raw_text is required and must be at least 5 characters' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
-    }
-
-    const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
-    if (!apiKey) throw new Error('ANTHROPIC_API_KEY not configured');
-
-    const client = new Anthropic({ apiKey });
-
-    const systemPrompt = `You are the AI parser for MyKonnect, a professional trust network.
-Your job is to extract structured information from a user's professional service request.
+const PARSE_SYSTEM_PROMPT = `You are the AI parser for MyKonnect, a professional trust network.
+Your job is to extract structured information from a user's request for help.
 
 ALWAYS respond with ONLY valid JSON matching this exact schema:
 {
-  "skill_tags": string[],       // 2-5 snake_case skill/domain tags (e.g. "contract_law", "react_native")
+  "skill_tags": string[],       // 2-5 snake_case skill tags (e.g. "contract_law", "react_native")
   "urgency": "routine" | "urgent" | "asap",
   "complexity": "simple_task" | "project" | "ongoing",
   "format": "in_person" | "remote" | "async",
@@ -178,7 +171,10 @@ ALWAYS respond with ONLY valid JSON matching this exact schema:
 }
 
 Guidelines:
-- skill_tags should be specific and searchable (prefer "contract_law" over "law")
+- People type fast. Requests may be misspelled, abbreviated or a single word ("vidoegrapher", "plumer asap", "need dj"). Work out what they mean and always use correctly spelled words in skill_tags and draft_text.
+- A one- or two-word request is valid: treat the word(s) as the skill they need.
+- skill_tags: FIRST the exact skill(s) the person asked for, spelled correctly (e.g. "videography"), THEN 1-3 closely related skills a person who could help would likely list on their profile (e.g. "video_production", "video_editing", "film").
+- Never use vague catch-all tags such as "professional_services", "services", "general_help" or "consulting" unless consulting is literally the skill.
 - urgency: asap = hours, urgent = 1-3 days, routine = flexible
 - complexity: simple_task = one-off, project = defined scope, ongoing = recurring
 - draft_text should be professional, concise, and start with "Need" or "Looking for"
@@ -198,7 +194,7 @@ Business & hustle slang:
 - "secure the bag" / "bag secured" → close a business deal / generate revenue
 - "the bag" → revenue / income / funding
 - "my grind" / "on my grind" → entrepreneurship / business development
-- "CEO era" / "in my ___ era" → current professional focus area (e.g. "CEO era" = launching a business)
+- "CEO era" / "in my ___ era" → current professional focus area
 - "drop" / "drops" → product launch / content release
 - "collab" → collaboration / partnership
 - "plug" (person context) → industry connection / warm introduction
@@ -230,25 +226,67 @@ Business & hustle slang:
 If slang is ambiguous (e.g. "plug" could be a person or product), infer from context.
 Always write draft_text in clear professional English regardless of input slang.`;
 
-    const message = await client.messages.create({
-      model: 'claude-haiku-4-5-20251001',
-      max_tokens: 400,
-      system: systemPrompt,
-      messages: [{ role: 'user', content: raw_text }],
-    });
+function textOf(content: Array<{ type: string; text?: string }>): string {
+  return content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
+}
 
-    const content = message.content[0].type === 'text' ? message.content[0].text : '{}';
-    // Claude sometimes wraps JSON in ```json ... ``` fences despite the system
-    // prompt telling it not to. Strip them before parsing.
-    const jsonText = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
-    const parsed: ParseResponse = JSON.parse(jsonText);
+/** Turns free text into the structured shout (tags, urgency, cleaned-up text). */
+async function parseRequestText(ai: Anthropic, rawText: string): Promise<ParseResponse> {
+  const message = await ai.messages.create({
+    model: PARSE_MODEL,
+    max_tokens: 400,
+    system: PARSE_SYSTEM_PROMPT,
+    messages: [{ role: 'user', content: rawText }],
+  });
+  const content = textOf(message.content as Array<{ type: string; text?: string }>) || '{}';
+  // Claude sometimes wraps JSON in ```json fences despite the prompt.
+  const jsonText = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+  const parsed = JSON.parse(jsonText) as ParseResponse;
 
-    // ─── Phase 2: degree-expansion matching ────────────────────────────────
-    // Always matches as the authenticated caller, at the tier stored on their
-    // profile. Best-effort: any failure falls through and the parse result is
-    // still returned.
+  // Normalise tags: snake_case, no catch-alls, no duplicates. If the model
+  // only produced catch-alls, fall back to the user's own words.
+  const clean = (t: string) => t.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  let tags = [...new Set((parsed.skill_tags ?? []).map(clean).filter((t) => t && !CATCH_ALL_TAGS.has(t)))];
+  if (tags.length === 0) {
+    tags = [...new Set(rawText.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4))].slice(0, 3);
+  }
+  parsed.skill_tags = tags.slice(0, 6);
+  return parsed;
+}
+
+serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
+  try {
+    const caller = await resolveCaller(req);
+    if (!caller) return json({ error: 'Not signed in' }, 401);
+
+    const body = (await req.json()) as ParseRequest;
+    const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
+    if (!apiKey) throw new Error('ANTHROPIC_API_KEY not configured');
+    const ai = new Anthropic({ apiKey });
+
+    // ── Re-match one of your own active shouts ──────────────────────────────
+    if (typeof body.rematch_shout_id === 'string') {
+      return await rematchShout(ai, caller, body.rematch_shout_id);
+    }
+
+    const rawText = body.raw_text;
+    if (!rawText || rawText.trim().length < 3) {
+      return json({ error: 'raw_text is required and must be at least 3 characters' }, 400);
+    }
+
+    const parsed = await parseRequestText(ai, rawText);
+
+    // ── Matching (best effort: the parse is still returned if it fails) ─────
     try {
-      const matches = await findMatchesForShout(caller.userId, parsed.skill_tags, caller.tier);
+      const matches = await findMatchesForShout(ai, caller.userId, caller.tier, {
+        rawText,
+        draftText: parsed.draft_text,
+        tags: parsed.skill_tags,
+      });
       if (matches.length > 0) {
         parsed.matches = await maskHiddenTrustScores(caller.userClient, matches);
       }
@@ -256,106 +294,255 @@ Always write draft_text in clear professional English regardless of input slang.
       console.error('[parse-shout] match phase failed:', matchErr);
     }
 
-    return new Response(JSON.stringify(parsed), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return json(parsed);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Internal error';
-    return new Response(JSON.stringify({ error: message }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return json({ error: message }, 500);
   }
 });
 
-// ─── Match phase ──────────────────────────────────────────────────────────────
-// Walks the connections graph server-side via the `get_connections_at_degree`
-// Postgres function, scores every candidate with `calculate_match_score`, and
-// returns the top 3 matches with their full trust path.
-//
-// Gating rules:
-//   - Free tier and unflagged users are hard-capped at degree 2. The graph walk
-//     never fetches candidates beyond that depth — we pass the cap into the
-//     Postgres function so the recursion itself stops there.
-//   - Degree 2+ expansion only runs if the top degree-1 score is below the
-//     STOP_EXPANSION_THRESHOLD (0.65) — strong 1st-degree matches win early.
-async function findMatchesForShout(
-  authorId: string,
-  skillTags: string[],
-  subscriptionTier: SubscriptionTier,
-): Promise<MatchPreview[]> {
+/**
+ * Re-parses and re-matches an active shout the caller posted, then saves the
+ * new tags and matches (which notifies anyone newly matched). Used for shouts
+ * posted before matching understood typos and related skills.
+ */
+async function rematchShout(
+  ai: Anthropic,
+  caller: { userId: string; tier: SubscriptionTier; userClient: RpcClient },
+  shoutId: string,
+): Promise<Response> {
+  const supa = serviceClient();
+  if (!supa) return json({ error: 'Not configured' }, 500);
+
+  const { data: shout, error } = await supa
+    .from('shouts')
+    .select('id, author_id, status, raw_text, draft_text')
+    .eq('id', shoutId)
+    .maybeSingle();
+  if (error) return json({ error: 'Could not load shout' }, 500);
+  if (!shout || shout.author_id !== caller.userId) return json({ error: 'Shout not found' }, 404);
+  if (shout.status !== 'active') return json({ error: 'Only open shout-outs can be re-matched' }, 409);
+
+  const rawText = String(shout.raw_text || shout.draft_text || '');
+  const parsed = await parseRequestText(ai, rawText);
+  const matches = await findMatchesForShout(ai, caller.userId, caller.tier, {
+    rawText,
+    draftText: parsed.draft_text,
+    tags: parsed.skill_tags,
+  });
+  const best = matches[0];
+
+  const { error: upErr } = await supa
+    .from('shouts')
+    .update({
+      skill_tags: parsed.skill_tags,
+      matched_user_ids: matches.map((m) => m.matched_user_id),
+      match_degree: best?.degree ?? null,
+      trust_path: best?.trust_path ?? null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', shoutId)
+    .eq('author_id', caller.userId);
+  if (upErr) return json({ error: 'Could not save matches' }, 500);
+
+  return json({
+    skill_tags: parsed.skill_tags,
+    matches: await maskHiddenTrustScores(caller.userClient, matches),
+  });
+}
+
+function serviceClient(): SupabaseClient | null {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
-  const serviceKey  = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!supabaseUrl || !serviceKey) {
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!supabaseUrl || !serviceKey) return null;
+  return createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+}
+
+// ─── Match phase ──────────────────────────────────────────────────────────────
+// 1. Gather everyone the author can reach: their network up to the degree
+//    their plan allows (get_connections_at_degree, shortest path each), plus
+//    people bridged silently through shared hashed contacts.
+// 2. Drop anyone whose "Who can shout-out to me" setting excludes the author.
+// 3. Score how well each person's skills fit the request:
+//      • AI (MATCH_MODEL) judges meaning, so misspellings, synonyms and
+//        related skills work on both sides ("vidoegraphy" ↔ "film").
+//      • fuzzySkillFit() catches typos/word forms without AI, and is the
+//        whole score if the AI call fails.
+// 4. Rank by fit × closeness × trust of the people in between; keep the top 3.
+
+interface RequestInfo {
+  rawText: string;
+  draftText: string;
+  tags: string[];
+}
+
+interface Reach {
+  id: string;
+  degree: MatchDegree;
+  /** [author, …, candidate] for network matches; null for contact bridges. */
+  path: string[] | null;
+  ghostCount?: number;
+}
+
+type ProfileRow = {
+  id: string;
+  full_name: string;
+  trust_tier: TrustPathHop['trust_tier'];
+  trust_score: number | null;
+  avatar_url: string | null;
+  skill_tags: string[] | null;
+  headline: string | null;
+  is_suspended: boolean | null;
+};
+
+async function findMatchesForShout(
+  ai: Anthropic,
+  authorId: string,
+  subscriptionTier: SubscriptionTier,
+  request: RequestInfo,
+): Promise<MatchPreview[]> {
+  const supa = serviceClient();
+  if (!supa) {
     console.warn('[parse-shout] service-role env missing; skipping match phase');
     return [];
   }
-
-  const supa = createClient(supabaseUrl, serviceKey, {
-    auth: { persistSession: false },
-  });
-
   const maxDegree = getMaxDegreeForUser(subscriptionTier);
 
-  // ── Phase A: degree-1 walk ─────────────────────────────────────────────────
-  const degree1Candidates = await allowedRecipients(supa, await walkAndScore(supa, authorId, skillTags, 1));
-  if (degree1Candidates.length === 0 && maxDegree === 1) return [];
-
-  const topDegree1Score = degree1Candidates[0]?.final_score ?? 0;
-
-  // Strong 1st-degree result → done, no expansion
-  if (topDegree1Score >= STOP_EXPANSION_THRESHOLD || maxDegree < 2) {
-    return degree1Candidates.slice(0, 3);
+  // ── 1. Reach ──────────────────────────────────────────────────────────────
+  const reach = new Map<string, Reach>();
+  const { data: walkRows, error: walkErr } = await supa.rpc('get_connections_at_degree', {
+    start_user_id: authorId,
+    target_degree: maxDegree,
+  });
+  if (walkErr) console.error('[parse-shout] graph walk failed:', walkErr.message);
+  for (const r of (walkRows as { profile_id: string; path: string[]; degree: number }[] | null) ?? []) {
+    if (r.profile_id === authorId || reach.has(r.profile_id)) continue;
+    reach.set(r.profile_id, {
+      id: r.profile_id,
+      degree: Math.min(Math.max(r.degree, 1), 6) as MatchDegree,
+      path: r.path,
+    });
   }
-
-  // ── Phase B: expand to degree 2 ────────────────────────────────────────────
-  const degree2Candidates = await allowedRecipients(supa, await walkAndScore(supa, authorId, skillTags, 2));
-
-  // ── Phase C: expand beyond 2 only if flagged on ────────────────────────────
-  // When DEGREE_3_4_MATCHING is false we NEVER issue the deeper walk — the
-  // Postgres function itself is called with a target_degree of 2, so the
-  // recursion stops at depth 2 regardless of candidate quality.
-  let deeperCandidates: MatchPreview[] = [];
-  if (maxDegree >= 3) {
-    deeperCandidates = await allowedRecipients(supa, await walkAndScore(supa, authorId, skillTags, maxDegree));
+  for (const [id, count] of await sharedContactCounts(supa, authorId)) {
+    if (!reach.has(id)) reach.set(id, { id, degree: 2, path: null, ghostCount: count });
   }
+  if (reach.size === 0) return [];
 
-  // ── Phase D: ghost-bridge candidates via shared hashed contacts ────────────
-  const ghostCandidates = await allowedRecipients(supa, await ghostBridgedMatches(supa, authorId, skillTags));
+  // ── 2. Privacy ────────────────────────────────────────────────────────────
+  const allowed = await allowedRecipients(supa, [...reach.values()]);
+  if (allowed.length === 0) return [];
 
-  // Merge, dedupe by matched_user_id (keep best score), rank
-  const byId = new Map<string, MatchPreview>();
-  for (const m of [
-    ...degree1Candidates,
-    ...degree2Candidates,
-    ...deeperCandidates,
-    ...ghostCandidates,
-  ]) {
-    const prev = byId.get(m.matched_user_id);
-    if (!prev || m.final_score > prev.final_score) {
-      byId.set(m.matched_user_id, m);
+  // ── Profiles for candidates and the people in between ────────────────────
+  const hopIds = new Set<string>();
+  for (const r of allowed) for (const id of r.path?.slice(1) ?? []) hopIds.add(id);
+  const ids = [...new Set([...allowed.map((r) => r.id), ...hopIds])];
+  const { data: profRows, error: profErr } = await supa
+    .from('profiles')
+    .select('id, full_name, trust_tier, trust_score, avatar_url, skill_tags, headline, is_suspended')
+    .in('id', ids);
+  if (profErr || !profRows) {
+    console.error('[parse-shout] profile fetch failed:', profErr?.message);
+    return [];
+  }
+  const profileById = new Map((profRows as ProfileRow[]).map((p) => [p.id, p]));
+
+  const pool = allowed
+    .filter((r) => {
+      const p = profileById.get(r.id);
+      return p && !p.is_suspended && ((p.skill_tags?.length ?? 0) > 0 || !!p.headline);
+    })
+    .sort((a, b) => a.degree - b.degree);
+  if (pool.length === 0) return [];
+
+  // ── 3. Skill fit ──────────────────────────────────────────────────────────
+  const aiPool = pool.slice(0, MAX_AI_CANDIDATES);
+  const aiFits = await aiSkillFits(
+    ai,
+    request,
+    aiPool.map((r) => {
+      const p = profileById.get(r.id)!;
+      return { skills: p.skill_tags ?? [], headline: p.headline };
+    }),
+  );
+
+  // ── 4. Rank ───────────────────────────────────────────────────────────────
+  const scored: MatchPreview[] = [];
+  pool.forEach((r, i) => {
+    const p = profileById.get(r.id)!;
+    const skills = p.skill_tags ?? [];
+    const fuzzy = fuzzySkillFit(request.tags, p.headline ? [...skills, p.headline] : skills);
+    const fuzzyMatched = fuzzy.matched.filter((t) => skills.includes(t));
+    const aiFit: SkillFit | undefined = i < aiPool.length ? aiFits?.get(i) : undefined;
+
+    // With the AI available it leads. A strong word-level match (2+ of the
+    // request's skills) still counts, discounted, in case the AI under-rated
+    // someone; a single shared word ("wedding") can't override the AI.
+    const fit = aiFits
+      ? Math.max(aiFit?.fit ?? 0, fuzzy.fit >= 0.84 ? fuzzy.fit * 0.75 : 0)
+      : fuzzy.fit;
+    if (fit < MIN_FIT) return;
+
+    const overlap = aiFit?.matched.length ? aiFit.matched : fuzzyMatched;
+    const closeness = Math.pow(0.85, r.degree - 1);
+
+    if (r.path === null) {
+      // Bridged through shared phone contacts: modest weight, grows with count.
+      const bridge = Math.min(0.4 + 0.15 * Math.min(r.ghostCount ?? 1, 3), 0.85);
+      scored.push({
+        matched_user_id: r.id,
+        degree: 2,
+        trust_path: [hopOf(p, 2)],
+        final_score: round(fit * 0.85 * bridge),
+        skill_overlap: overlap,
+        ghost_bridge_count: r.ghostCount ?? 1,
+      });
+      return;
     }
-  }
 
-  return Array.from(byId.values())
-    .sort((a, b) => b.final_score - a.final_score)
-    .slice(0, 3);
+    let bridgeWeight = 1;
+    const trustPath: TrustPathHop[] = [];
+    for (let h = 1; h < r.path.length; h++) {
+      const hop = profileById.get(r.path[h]);
+      if (!hop) continue;
+      trustPath.push(hopOf(hop, Math.min(h, 6) as MatchDegree));
+      if (h < r.path.length - 1) bridgeWeight *= bridgeFactor(hop.trust_score);
+    }
+    scored.push({
+      matched_user_id: r.id,
+      degree: r.degree,
+      trust_path: trustPath,
+      final_score: round(fit * closeness * bridgeWeight),
+      skill_overlap: overlap,
+    });
+  });
+
+  return scored.sort((a, b) => b.final_score - a.final_score).slice(0, 3);
 }
 
-// Settings → Privacy & Trust → "Who can shout-out to me". Drops candidates
-// whose setting doesn't allow this author. Mirrors public.can_shout_to() in
-// supabase/migrations/20261123_privacy_settings.sql, which also strips them
-// from shouts.matched_user_ids on insert, so this is the first of two checks.
-async function allowedRecipients(
-  supa: SupabaseClient,
-  candidates: MatchPreview[],
-): Promise<MatchPreview[]> {
+function round(n: number): number {
+  return Math.round(Math.max(0, Math.min(1, n)) * 1000) / 1000;
+}
+
+function hopOf(p: ProfileRow, degree: MatchDegree): TrustPathHop {
+  return {
+    user_id: p.id,
+    full_name: p.full_name,
+    trust_tier: p.trust_tier,
+    trust_score: p.trust_score ?? 0,
+    avatar_url: p.avatar_url,
+    degree,
+  };
+}
+
+// Settings → Privacy & Trust → "Who can shout-out to me". Mirrors
+// public.can_shout_to(), which also strips these people from
+// shouts.matched_user_ids on save, so this is the first of two checks.
+async function allowedRecipients(supa: SupabaseClient, candidates: Reach[]): Promise<Reach[]> {
   if (candidates.length === 0) return candidates;
-  const ids = Array.from(new Set(candidates.map((c) => c.matched_user_id)));
   const { data, error } = await supa
     .from('profiles')
     .select('id, shout_permission, contact_discovery')
-    .in('id', ids);
+    .in('id', candidates.map((c) => c.id));
   if (error || !data) {
     // Fail closed: never shout at someone whose settings we couldn't read.
     console.error('[allowedRecipients] privacy lookup failed:', error);
@@ -364,9 +551,9 @@ async function allowedRecipients(
   type Privacy = { id: string; shout_permission: string; contact_discovery: boolean };
   const byId = new Map((data as Privacy[]).map((p) => [p.id, p]));
   return candidates.filter((c) => {
-    const p = byId.get(c.matched_user_id);
+    const p = byId.get(c.id);
     if (!p) return false;
-    const viaContacts = c.ghost_bridge_count != null;
+    const viaContacts = c.path === null;
     if (viaContacts && !p.contact_discovery) return false;
     switch (p.shout_permission) {
       case 'anyone':
@@ -381,182 +568,17 @@ async function allowedRecipients(
   });
 }
 
-// Finds users who share hashed contacts with the author and treats them as
-// 2nd-degree matches with a synthetic ghost-bridge trust path.
-async function ghostBridgedMatches(
-  supa: SupabaseClient,
-  authorId: string,
-  skillTags: string[],
-): Promise<MatchPreview[]> {
-  if (skillTags.length === 0) return [];
-
-  // Service-role bypasses the SECURITY DEFINER self-check by calling the
-  // underlying join directly rather than through the RPC.
-  const { data: bridgeRows, error: bridgeErr } = await supa
-    .from('hashed_contacts')
-    .select('hash, hash_type, user_id')
-    .in('hash', ((await supa
-      .from('hashed_contacts')
-      .select('hash')
-      .eq('user_id', authorId)
-    ).data ?? []).map((r: { hash: string }) => r.hash));
-
-  if (bridgeErr || !bridgeRows) return [];
-
-  // Aggregate shared counts per other user.
+/** People who share hashed phone/email contacts with the author → shared count. */
+async function sharedContactCounts(supa: SupabaseClient, authorId: string): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
-  for (const r of bridgeRows as { user_id: string }[]) {
+  const { data: mine } = await supa.from('hashed_contacts').select('hash').eq('user_id', authorId);
+  const hashes = ((mine ?? []) as { hash: string }[]).map((r) => r.hash);
+  if (hashes.length === 0) return counts;
+  const { data: rows, error } = await supa.from('hashed_contacts').select('user_id').in('hash', hashes);
+  if (error || !rows) return counts;
+  for (const r of rows as { user_id: string }[]) {
     if (r.user_id === authorId) continue;
     counts.set(r.user_id, (counts.get(r.user_id) ?? 0) + 1);
   }
-  if (counts.size === 0) return [];
-
-  const bridgedIds = Array.from(counts.keys());
-  const { data: profiles, error: profErr } = await supa
-    .from('profiles')
-    .select('id, skill_tags, full_name, trust_tier, trust_score, avatar_url')
-    .in('id', bridgedIds);
-
-  if (profErr || !profiles) return [];
-
-  const scored: MatchPreview[] = [];
-  for (const profile of profiles as {
-    id: string;
-    skill_tags: string[];
-    full_name: string;
-    trust_tier: 'Member' | 'Connector' | 'Trusted' | 'Founding';
-    trust_score: number;
-    avatar_url: string | null;
-  }[]) {
-    const overlap = skillTags.filter((t) => profile.skill_tags?.includes(t));
-    if (overlap.length === 0) continue;
-    const overlapRatio = overlap.length / Math.max(skillTags.length, 1);
-    const sharedCount = counts.get(profile.id) ?? 1;
-    // Ghost bridges: modest weight that grows with shared count, capped.
-    const bridgeWeight = Math.min(0.4 + 0.15 * Math.min(sharedCount, 3), 0.85);
-    const degreeDecay = 0.85; // 2nd-degree
-    const finalScore = Math.max(0, Math.min(1, overlapRatio * degreeDecay * bridgeWeight));
-
-    scored.push({
-      matched_user_id: profile.id,
-      degree: 2,
-      trust_path: [
-        {
-          user_id: profile.id,
-          full_name: profile.full_name,
-          trust_tier: profile.trust_tier,
-          trust_score: profile.trust_score,
-          avatar_url: profile.avatar_url,
-          degree: 2,
-        },
-      ],
-      final_score: finalScore,
-      skill_overlap: overlap,
-      ghost_bridge_count: sharedCount,
-    });
-  }
-
-  return scored;
-}
-
-// Issues the graph walk at the given target degree, then scores every unique
-// candidate and returns them sorted best-first.
-async function walkAndScore(
-  supa: SupabaseClient,
-  authorId: string,
-  skillTags: string[],
-  targetDegree: number,
-): Promise<MatchPreview[]> {
-  const { data: rows, error } = await supa.rpc('get_connections_at_degree', {
-    start_user_id: authorId,
-    target_degree: targetDegree,
-  });
-
-  if (error) {
-    console.error('[walkAndScore] rpc error:', error);
-    return [];
-  }
-
-  type WalkRow = { profile_id: string; path: string[]; degree: number };
-  const walkRows = (rows as WalkRow[] | null) ?? [];
-  if (walkRows.length === 0) return [];
-
-  // Pull all candidate + bridge profiles in two queries
-  const candidateIds = Array.from(new Set(walkRows.map((r) => r.profile_id)));
-  const bridgeIds    = Array.from(new Set(walkRows.flatMap((r) => r.path)));
-
-  const [profilesRes, candidateProfilesRes] = await Promise.all([
-    supa.from('profiles').select('id, full_name, trust_tier, trust_score, avatar_url').in('id', bridgeIds),
-    supa.from('profiles').select('id, skill_tags, full_name, trust_tier, trust_score, avatar_url').in('id', candidateIds),
-  ]);
-
-  if (profilesRes.error || candidateProfilesRes.error) {
-    console.error('[walkAndScore] profile fetch error:',
-      profilesRes.error ?? candidateProfilesRes.error);
-    return [];
-  }
-
-  type HopProfile = {
-    id: string;
-    full_name: string;
-    trust_tier: 'Member' | 'Connector' | 'Trusted' | 'Founding';
-    trust_score: number;
-    avatar_url: string | null;
-  };
-  type CandidateProfile = HopProfile & { skill_tags: string[] };
-
-  const profileById = new Map<string, HopProfile>(
-    (profilesRes.data as HopProfile[]).map((p) => [p.id, p]),
-  );
-  const candidateById = new Map<string, CandidateProfile>(
-    (candidateProfilesRes.data as CandidateProfile[]).map((p) => [p.id, p]),
-  );
-
-  // Score each candidate in JS (mirrors the Postgres fn — cheaper than a
-  // round-trip per candidate and we've already got the profiles in memory).
-  const scored: MatchPreview[] = [];
-  for (const row of walkRows) {
-    const candidate = candidateById.get(row.profile_id);
-    if (!candidate) continue;
-
-    const overlap = skillTags.filter((t) => candidate.skill_tags?.includes(t));
-    if (overlap.length === 0) continue;
-
-    const overlapRatio = overlap.length / Math.max(skillTags.length, 1);
-    const degreeDecay  = Math.pow(0.85, Math.max(row.degree - 1, 0));
-
-    // Bridge weight: product over intermediate hops (skip start + terminal)
-    let bridgeWeight = 1.0;
-    const trustPath: TrustPathHop[] = [];
-    for (let i = 1; i < row.path.length; i++) {
-      const hopId = row.path[i];
-      const hopProfile = profileById.get(hopId) ?? candidateById.get(hopId);
-      if (!hopProfile) continue;
-      const hopDegree = i as MatchDegree; // path[1] = 1st-degree, path[2] = 2nd, ...
-      trustPath.push({
-        user_id: hopProfile.id,
-        full_name: hopProfile.full_name,
-        trust_tier: hopProfile.trust_tier,
-        trust_score: hopProfile.trust_score,
-        avatar_url: hopProfile.avatar_url,
-        degree: (hopDegree <= 6 ? hopDegree : 6) as MatchDegree,
-      });
-      // Bridges are intermediate hops only
-      if (i < row.path.length - 1) {
-        bridgeWeight *= hopProfile.trust_score / 100;
-      }
-    }
-
-    const finalScore = Math.max(0, Math.min(1, overlapRatio * degreeDecay * bridgeWeight));
-
-    scored.push({
-      matched_user_id: candidate.id,
-      degree: (Math.min(Math.max(row.degree, 1), 6) as MatchDegree),
-      trust_path: trustPath,
-      final_score: finalScore,
-      skill_overlap: overlap,
-    });
-  }
-
-  return scored.sort((a, b) => b.final_score - a.final_score);
+  return counts;
 }

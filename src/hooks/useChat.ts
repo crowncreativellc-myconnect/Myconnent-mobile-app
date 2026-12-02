@@ -131,12 +131,7 @@ export function useChat() {
           .single();
 
         if (error) return { data: null, error: { message: error.message } };
-
-        await supabase
-          .from('chats')
-          .update({ last_message_at: new Date().toISOString() })
-          .eq('id', chatId);
-
+        // chats.last_message_at is set by a database trigger.
         return { data: data as ChatMessage, error: null };
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to send message';
@@ -222,14 +217,9 @@ export function useChat() {
   const markJobComplete = useCallback(
     async (chatId: string): Promise<ApiResult<null>> => {
       try {
-        const { error: updateError } = await supabase
-          .from('chats')
-          .update({ job_marked_complete: true })
-          .eq('id', chatId);
-
-        if (updateError) return { data: null, error: { message: updateError.message } };
-
-        const { error: rpcError } = await supabase.rpc('award_completion_points', {
+        // Server checks you posted the shout-out, marks the chat and shout
+        // complete, and awards points once.
+        const { error: rpcError } = await supabase.rpc('complete_shout_job', {
           p_chat_id: chatId,
         });
 
