@@ -1,3 +1,5 @@
+import type { SubscriptionTier } from '../lib/subscriptionTier';
+
 // ─── User & Profile ───────────────────────────────────────────────────────────
 
 export type TrustTier = 'Member' | 'Connector' | 'Trusted' | 'Founding';
@@ -28,7 +30,10 @@ export interface UserProfile {
   contacts_onboarded?: boolean;
   joined_at: string;
   last_active_at: string;
+  /** Own profile only (get_my_profile). Set by the RevenueCat sync. */
   subscription_tier?: SubscriptionTier;
+  /** When the paid plan lapses unless renewed; null = no expiry. Own profile only. */
+  premium_expires_at?: string | null;
   // Settings → Privacy & Trust (see src/lib/privacySettings.ts)
   trust_score_visibility?: TrustScoreVisibility;
   shout_permission?: ShoutPermission;
@@ -42,7 +47,7 @@ export type ReviewVisibility = 'everyone' | 'circle' | 'score_only' | 'only_me';
 
 // ─── Subscription ────────────────────────────────────────────────────────────
 
-export type SubscriptionTier = 'free' | 'premium' | 'corporate';
+export type { SubscriptionTier };
 
 export interface AuthUser {
   id: string;

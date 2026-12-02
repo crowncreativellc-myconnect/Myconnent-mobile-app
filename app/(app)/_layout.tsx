@@ -8,6 +8,7 @@ import { ShoutIcon } from '../../src/components/ShoutIcon';
 import { useTheme } from '../../src/hooks/useTheme';
 import { brand } from '../../src/theme';
 import { supabase } from '../../src/lib/supabase';
+import { identifyPurchaser } from '../../src/lib/purchases';
 
 /** Tab options for screens that live in the tab navigator but have no tab button. */
 const HIDDEN_TAB = {
@@ -42,6 +43,11 @@ export default function AppLayout() {
       router.replace('/(auth)/welcome');
     }
   }, [isAuthenticated, isInitialized]);
+
+  // Tie in-app purchases to this account (no-op while subscriptions are off).
+  useEffect(() => {
+    if (profile?.id) void identifyPurchaser(profile.id);
+  }, [profile?.id]);
 
   // First-run gate: profile.contacts_onboarded is false until the user has
   // finished (or skipped) Circle of Trust onboarding.
@@ -165,6 +171,7 @@ export default function AppLayout() {
       <Tabs.Screen name="chat" options={HIDDEN_TAB} />
       <Tabs.Screen name="settings" options={HIDDEN_TAB} />
       <Tabs.Screen name="change-password" options={HIDDEN_TAB} />
+      <Tabs.Screen name="upgrade" options={HIDDEN_TAB} />
       <Tabs.Screen name="shout/[id]" options={HIDDEN_TAB} />
       <Tabs.Screen name="shout-detail" options={HIDDEN_TAB} />
       <Tabs.Screen name="profile-edit" options={HIDDEN_TAB} />

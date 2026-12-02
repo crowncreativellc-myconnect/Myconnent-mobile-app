@@ -3,6 +3,7 @@ import { db, invokeEdgeFunction, supabase, PUBLIC_PROFILE_COLUMNS } from '../lib
 import { useShoutStore } from '../store/shoutStore';
 import { useSession } from './useSession';
 import { getMaxDegreeForUser } from '../lib/degreeMatching';
+import { effectiveTier } from '../lib/subscriptionTier';
 import type {
   ApiResult,
   DegreeExpansionResult,
@@ -56,8 +57,11 @@ export function useShouts() {
   const { userId, profile } = useSession();
   // Degree cap respects the feature flags — while DEGREE_3_4_MATCHING and
   // DEGREE_5_6_MATCHING are both false this resolves to 2 for everyone.
-  const subscriptionTier: SubscriptionTier =
-    profile?.subscription_tier ?? (profile?.is_premium ? 'premium' : 'free');
+  // (The server re-checks the tier in parse-shout; this only sizes the UI.)
+  const subscriptionTier: SubscriptionTier = effectiveTier(
+    profile?.subscription_tier,
+    profile?.premium_expires_at,
+  );
   const maxDegree = getMaxDegreeForUser(subscriptionTier);
   const {
     activeShouts,
