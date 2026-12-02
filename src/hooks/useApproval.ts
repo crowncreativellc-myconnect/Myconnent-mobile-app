@@ -1,6 +1,6 @@
 import { Alert, Linking } from 'react-native';
 import * as Contacts from 'expo-contacts/legacy';
-import { supabase } from '../lib/supabase';
+import { supabase, realtimeChannel, closeRealtimeChannel } from '../lib/supabase';
 import type { ConnectionApproval, ContactCard, TrustTier } from '../types';
 
 interface ContactExchangeResult {
@@ -188,8 +188,7 @@ export function useApproval() {
     shoutId: string,
     callback: (approval: ConnectionApproval) => void,
   ): () => void {
-    const channel = supabase
-      .channel(`approval:${shoutId}`)
+    const channel = realtimeChannel(`approval:${shoutId}`)
       .on(
         'postgres_changes',
         {
@@ -203,7 +202,7 @@ export function useApproval() {
       .subscribe();
 
     return () => {
-      channel.unsubscribe();
+      closeRealtimeChannel(channel);
     };
   }
 
