@@ -16,8 +16,10 @@ const FEATURE_FLAGS = {
   DEGREE_5_6_MATCHING: false,
 } as const;
 
-// A person must fit the request at least this well (0–1) to be matched.
-const MIN_FIT = 0.4;
+// A person must fit the request at least this well (0–1) to be matched (and
+// pushed). 0.5 keeps "closely related" (AI 0.7) and drops "loosely related"
+// (AI 0.4), e.g. a wedding planner for a wedding videography request.
+const MIN_FIT = 0.5;
 // Most people sent to the AI matcher in one request (closest degrees first).
 const MAX_AI_CANDIDATES = 120;
 // Model for the parse step. (Semantic matching: see _shared/aiMatch.ts.)
