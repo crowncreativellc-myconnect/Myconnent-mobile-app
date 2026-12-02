@@ -20,6 +20,7 @@ import { Avatar } from '../../src/components/Avatar';
 import { PointsEarnedPill } from '../../src/components/KonnectPointsBadge';
 import { LoadingSpinner } from '../../src/components/LoadingSpinner';
 import { useTheme } from '../../src/hooks/useTheme';
+import { closeRealtimeChannel } from '../../src/lib/supabase';
 import { URGENCY_COLORS, URGENCY_LABELS } from '../../src/utils';
 import type {
   ChatMessage,
@@ -83,7 +84,7 @@ export default function ChatScreen() {
       setMessages((prev) => [...prev, newMessage]);
     });
     return () => {
-      channel.unsubscribe();
+      closeRealtimeChannel(channel);
     };
   }, [chat?.id, subscribeToMessages, setMessages]);
 

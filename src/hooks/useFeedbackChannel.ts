@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase';
+import { supabase, realtimeChannel, closeRealtimeChannel } from '../lib/supabase';
 import type { FeedbackChannel, FeedbackMessage } from '../types';
 
 interface MessageRow {
@@ -80,8 +80,7 @@ export function useFeedbackChannel() {
     shoutId: string,
     callback: (message: FeedbackMessage) => void,
   ): () => void {
-    const channel = supabase
-      .channel(`feedback_messages:${shoutId}`)
+    const channel = realtimeChannel(`feedback_messages:${shoutId}`)
       .on(
         'postgres_changes',
         {
@@ -95,7 +94,7 @@ export function useFeedbackChannel() {
       .subscribe();
 
     return () => {
-      channel.unsubscribe();
+      closeRealtimeChannel(channel);
     };
   }
 

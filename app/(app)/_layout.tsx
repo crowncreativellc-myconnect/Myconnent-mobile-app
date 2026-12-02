@@ -7,7 +7,7 @@ import { TabIcon, ChatsIcon } from '../../src/components/TabIcons';
 import { ShoutIcon } from '../../src/components/ShoutIcon';
 import { useTheme } from '../../src/hooks/useTheme';
 import { brand } from '../../src/theme';
-import { supabase } from '../../src/lib/supabase';
+import { supabase, realtimeChannel, closeRealtimeChannel } from '../../src/lib/supabase';
 import { identifyPurchaser } from '../../src/lib/purchases';
 import { refreshCircleRequests, useCircleRequestStore } from '../../src/hooks/useCircleRequests';
 
@@ -89,8 +89,7 @@ export default function AppLayout() {
 
     checkUnread();
 
-    const channel = supabase
-      .channel('unread-badge')
+    const channel = realtimeChannel('unread-badge')
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'chat_messages' },
@@ -103,7 +102,7 @@ export default function AppLayout() {
       )
       .subscribe();
 
-    return () => { channel.unsubscribe(); };
+    return () => closeRealtimeChannel(channel);
   }, [profile?.id]);
 
   return (
