@@ -15,6 +15,8 @@ import type { ThemeColors } from '../../src/theme';
 import { TextLink } from '../../src/components/TextLink';
 import { usePrivacySettings } from '../../src/hooks/usePrivacySettings';
 import { LINKS } from '../../src/lib/links';
+import { useSubscription } from '../../src/hooks/useSubscription';
+import { TIER_LABELS } from '../../src/constants/plans';
 import {
   REVIEW_SETTING,
   SHOUT_SETTING,
@@ -167,6 +169,7 @@ const SHEET_DEFS = {
 export default function SettingsScreen() {
   const { profile } = useSession();
   const { signOut, deleteAccount } = useAuth();
+  const subscription = useSubscription();
   const [isDeleting, setIsDeleting] = useState(false);
   const { colors } = useTheme();
   const [notifications, setNotifications] = useState({
@@ -261,7 +264,10 @@ export default function SettingsScreen() {
   const handleDeleteAccount = () => {
     Alert.alert(
       'Delete Account',
-      'This will permanently delete your profile, trust score, and all Konnect Points. This cannot be undone.',
+      'This will permanently delete your profile, trust score, and all Konnect Points. This cannot be undone.' +
+        (subscription.isPaid
+          ? '\n\nDeleting your account doesn\'t cancel your subscription. Cancel it first in your App Store account settings so you aren\'t charged again.'
+          : ''),
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -339,8 +345,17 @@ export default function SettingsScreen() {
             <SettingRow colors={colors} label="Edit Profile" onPress={() => router.push('/(app)/profile-edit')} />
             <SettingRow colors={colors} label="Change Email" onPress={handleChangeEmail} />
             <SettingRow colors={colors} label="Set / Change Password" onPress={() => router.push('/(app)/change-password')} />
-            {/* Read-only during beta: paid plans aren't available yet (no onPress → not tappable). */}
-            <SettingRow colors={colors} label="Subscription" value={profile?.is_premium ? 'Premium' : 'Free (beta)'} />
+            {subscription.enabled ? (
+              <SettingRow
+                colors={colors}
+                label="Subscription"
+                value={subscription.isPaid ? TIER_LABELS[subscription.tier] : 'Upgrade'}
+                onPress={() => router.push('/(app)/upgrade')}
+              />
+            ) : (
+              // Read-only during beta: paid plans aren't available yet (no onPress → not tappable).
+              <SettingRow colors={colors} label="Subscription" value={profile?.is_premium ? 'Premium' : 'Free (beta)'} />
+            )}
           </Card>
         </View>
 

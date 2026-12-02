@@ -4,6 +4,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
+import { effectiveTier, type SubscriptionTier } from '../_shared/subscriptionTier.ts';
 
 // ─── Feature flags (mirrored from src/constants/featureFlags.ts) ──────────────
 // IMPORTANT: keep these in sync with the client-side flags. Flipping a flag
@@ -27,8 +28,6 @@ interface ParseRequest {
   // from their profile, so a client can't match as someone else or claim a
   // plan it hasn't paid for.
 }
-
-type SubscriptionTier = 'free' | 'premium' | 'corporate';
 
 /** Just what we need from a caller-scoped Supabase client. */
 interface RpcClient {
@@ -59,11 +58,13 @@ async function resolveCaller(
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   const { data: profile } = await admin
     .from('profiles')
-    .select('is_premium')
+    .select('subscription_tier, premium_expires_at')
     .eq('id', data.user.id)
     .single();
 
-  return { userId: data.user.id, tier: profile?.is_premium ? 'premium' : 'free', userClient: userClient as unknown as RpcClient };
+  // Set only by the RevenueCat sync; a lapsed plan counts as free.
+  const tier = effectiveTier(profile?.subscription_tier, profile?.premium_expires_at);
+  return { userId: data.user.id, tier, userClient: userClient as unknown as RpcClient };
 }
 
 interface TrustPathHop {

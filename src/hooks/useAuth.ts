@@ -3,6 +3,7 @@ import { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { useAuthStore } from '../store/authStore';
 import { useCircleStore } from '../store/circleStore';
+import { resetPurchaser } from '../lib/purchases';
 import type { UserProfile, ApiResult } from '../types';
 
 export function useAuth() {
@@ -207,6 +208,7 @@ export function useAuth() {
     setLoading(true);
     try {
       await supabase.auth.signOut();
+      await resetPurchaser();
       clearAuth();
       useCircleStore.getState().reset();
     } finally {
@@ -224,6 +226,7 @@ export function useAuth() {
       const { error } = await supabase.functions.invoke('delete-account', { body: {} });
       if (error) return { data: null, error: { message: 'Could not delete your account. Please try again or contact support.' } };
       await supabase.auth.signOut({ scope: 'local' });
+      await resetPurchaser();
       clearAuth();
       useCircleStore.getState().reset();
       return { data: null, error: null };
