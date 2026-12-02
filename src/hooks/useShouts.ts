@@ -363,6 +363,7 @@ export function useShouts() {
     async (
       parseResult: ShoutParseResult,
       rawText: string,
+      options: { directTo?: string } = {},
     ): Promise<ApiResult<ShoutOut>> => {
       if (!userId) return { data: null, error: { message: 'Not authenticated' } };
       setCreating(true);
@@ -383,9 +384,14 @@ export function useShouts() {
           format: parseResult.format,
           ai_confidence: parseResult.confidence,
           status: 'active',
-          matched_user_ids: matches.slice(0, 3).map((m) => m.matched_user_id),
-          match_degree: bestMatch?.degree ?? null,
-          trust_path: bestMatch?.trust_path ?? null,
+          // "Ask <name>": straight to that one person, private to the two of
+          // you. (The database still applies their "Who can shout-out to me".)
+          matched_user_ids: options.directTo
+            ? [options.directTo]
+            : matches.slice(0, 3).map((m) => m.matched_user_id),
+          match_degree: options.directTo ? null : bestMatch?.degree ?? null,
+          trust_path: options.directTo ? null : bestMatch?.trust_path ?? null,
+          is_direct: !!options.directTo,
         };
 
         const { data, error } = await db

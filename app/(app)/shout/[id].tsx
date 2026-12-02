@@ -313,7 +313,7 @@ export default function ShoutDetailScreen() {
           )}
 
           {/* Author: re-run matching on an open shout-out */}
-          {isAuthor && shout.status === 'active' && (
+          {isAuthor && shout.status === 'active' && !shout.is_direct && (
             <View style={{ alignItems: 'flex-start' }}>
               <Text className="text-text-secondary text-xs mb-1">
                 {matchedUsers.length === 0
