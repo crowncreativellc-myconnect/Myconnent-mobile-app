@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuthStore } from '../store/authStore';
 import { useCircleStore } from '../store/circleStore';
 import { resetPurchaser } from '../lib/purchases';
+import { unregisterPushToken } from '../lib/pushTokens';
 import { useCircleRequestStore } from './useCircleRequests';
 import type { UserProfile, ApiResult } from '../types';
 
@@ -208,6 +209,8 @@ export function useAuth() {
   const signOut = useCallback(async (): Promise<void> => {
     setLoading(true);
     try {
+      // While still signed in: stop this phone getting this account's pushes.
+      await unregisterPushToken();
       await supabase.auth.signOut();
       await resetPurchaser();
       clearAuth();
