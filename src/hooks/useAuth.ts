@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuthStore } from '../store/authStore';
 import { useCircleStore } from '../store/circleStore';
 import { resetPurchaser } from '../lib/purchases';
+import { useCircleRequestStore } from './useCircleRequests';
 import type { UserProfile, ApiResult } from '../types';
 
 export function useAuth() {
@@ -211,6 +212,7 @@ export function useAuth() {
       await resetPurchaser();
       clearAuth();
       useCircleStore.getState().reset();
+      useCircleRequestStore.getState().reset();
     } finally {
       setLoading(false);
     }
@@ -229,6 +231,7 @@ export function useAuth() {
       await resetPurchaser();
       clearAuth();
       useCircleStore.getState().reset();
+      useCircleRequestStore.getState().reset();
       return { data: null, error: null };
     } finally {
       setLoading(false);

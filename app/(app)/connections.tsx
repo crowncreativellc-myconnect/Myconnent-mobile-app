@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,7 @@ import {
   Animated,
   RefreshControl,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
 import { TrustBadge } from '../../src/components/TrustBadge';
@@ -21,6 +21,8 @@ import { useTheme } from '../../src/hooks/useTheme';
 import { useConnections } from '../../src/hooks/useConnections';
 import { useTrustScores } from '../../src/hooks/useVisibleTrustScores';
 import { LoadingSpinner } from '../../src/components/LoadingSpinner';
+import { CircleRequestsCard } from '../../src/components/CircleRequestsCard';
+import { refreshCircleRequests } from '../../src/hooks/useCircleRequests';
 import type { UserProfile } from '../../src/types';
 
 interface AnimatedConnectionCardProps {
@@ -138,6 +140,13 @@ export default function ConnectionsScreen() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
   const { connections, isLoading, error, refresh } = useConnections();
+
+  // New circle requests show at the top of the list; check each visit.
+  useFocusEffect(
+    useCallback(() => {
+      void refreshCircleRequests();
+    }, []),
+  );
   const scoreOf = useTrustScores(connections.map((c) => c.id));
 
   const filters: FilterType[] = ['all', 'trusted', 'founding'];
@@ -269,7 +278,20 @@ export default function ConnectionsScreen() {
               />
             </View>
           )}
-          refreshControl={<RefreshControl refreshing={isLoading && connections.length > 0} onRefresh={refresh} />}
+          ListHeaderComponent={
+            <View style={{ paddingHorizontal: 20 }}>
+              <CircleRequestsCard onAccepted={() => void refresh()} />
+            </View>
+          }
+          refreshControl={
+            <RefreshControl
+              refreshing={isLoading && connections.length > 0}
+              onRefresh={() => {
+                void refresh();
+                void refreshCircleRequests();
+              }}
+            />
+          }
           ListEmptyComponent={
             isLoading ? (
               <LoadingSpinner label="Loading your circle…" />

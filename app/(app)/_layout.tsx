@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { Tabs, router } from 'expo-router';
 import { useSession } from '../../src/hooks';
 import { usePushNotifications } from '../../src/hooks/usePushNotifications';
@@ -9,6 +9,7 @@ import { useTheme } from '../../src/hooks/useTheme';
 import { brand } from '../../src/theme';
 import { supabase } from '../../src/lib/supabase';
 import { identifyPurchaser } from '../../src/lib/purchases';
+import { refreshCircleRequests, useCircleRequestStore } from '../../src/hooks/useCircleRequests';
 
 /** Tab options for screens that live in the tab navigator but have no tab button. */
 const HIDDEN_TAB = {
@@ -36,6 +37,7 @@ export default function AppLayout() {
   const { isAuthenticated, isInitialized, profile } = useSession();
   const { colors } = useTheme();
   const [hasUnread, setHasUnread] = useState(false);
+  const circleRequestCount = useCircleRequestStore((s) => s.requests.length);
   usePushNotifications();
 
   useEffect(() => {
@@ -47,6 +49,20 @@ export default function AppLayout() {
   // Tie in-app purchases to this account (no-op while subscriptions are off).
   useEffect(() => {
     if (profile?.id) void identifyPurchaser(profile.id);
+  }, [profile?.id]);
+
+  // Circle requests (someone on MyKonnect added you to their circle): load on
+  // sign-in and whenever the app comes back to the foreground.
+  useEffect(() => {
+    if (!profile?.id) {
+      useCircleRequestStore.getState().reset();
+      return;
+    }
+    void refreshCircleRequests();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshCircleRequests();
+    });
+    return () => sub.remove();
   }, [profile?.id]);
 
   // First-run gate: profile.contacts_onboarded is false until the user has
@@ -135,7 +151,16 @@ export default function AppLayout() {
         name="connections"
         options={{
           title: 'Circle',
-          tabBarIcon: ({ focused }) => <TabIcon tab="circle" size={26} active={focused} />,
+          tabBarIcon: ({ focused }) => (
+            <View>
+              <TabIcon tab="circle" size={26} active={focused} />
+              {circleRequestCount > 0 && <UnreadDot />}
+            </View>
+          ),
+          tabBarAccessibilityLabel:
+            circleRequestCount > 0
+              ? `Circle, ${circleRequestCount} new ${circleRequestCount === 1 ? 'request' : 'requests'}`
+              : 'Circle',
         }}
       />
       <Tabs.Screen
