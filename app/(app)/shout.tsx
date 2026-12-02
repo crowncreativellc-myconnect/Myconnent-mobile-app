@@ -9,7 +9,7 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../src/components/Button';
 import { LoadingSpinner } from '../../src/components/LoadingSpinner';
@@ -171,6 +171,14 @@ export default function ShoutScreen() {
   const reduceMotion = useReduceMotion();
   const { colors } = useTheme();
 
+  // "Ask <name>" from a profile: send straight to that one person.
+  const params = useLocalSearchParams<{ toId?: string; toName?: string }>();
+  const askTo = params.toId ? { id: params.toId, name: params.toName || 'them' } : null;
+  const askFirst = askTo ? askTo.name.trim().split(/\s+/)[0] : '';
+  const clearAsk = () => router.setParams({ toId: '', toName: '' });
+  // Whether the direct ask actually reached them (their settings may block it).
+  const [directDelivered, setDirectDelivered] = useState<boolean | null>(null);
+
   const [step, setStep] = useState<ScreenStep>('compose');
   const [rawText, setRawText] = useState('');
   const [localParse, setLocalParse] = useState<ShoutParseResult | null>(null);
@@ -291,9 +299,16 @@ export default function ShoutScreen() {
   const handleSend = async () => {
     const parse = localParse ?? draftParse;
     if (!parse) return;
-    const result = await createShout(parse, rawText);
+    const result = await createShout(parse, rawText, askTo ? { directTo: askTo.id } : {});
     if (result.error || !result.data) {
       Alert.alert('Error', result.error?.message ?? 'Could not post your shout-out.');
+      return;
+    }
+    if (askTo) {
+      // Direct ask: no AI routing. Saved matched_user_ids shows whether their
+      // "Who can shout-out to me" setting let it through.
+      setDirectDelivered((result.data.matched_user_ids ?? []).includes(askTo.id));
+      setStep('sent');
       return;
     }
     // Posted. Now find (and notify) the best-fit people while the
@@ -316,6 +331,8 @@ export default function ShoutScreen() {
     setParseError(null);
     setMatchProfiles([]);
     setMatchState('idle');
+    setDirectDelivered(null);
+    if (askTo) clearAsk();
     setStep('compose');
     clearDraft();
     clearModeration();
@@ -336,15 +353,51 @@ export default function ShoutScreen() {
             {/* Header */}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 32 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={{ color: colors.textPrimary, fontSize: 20, fontFamily: 'SpaceGrotesk-Bold' }}>Broadcast</Text>
+                <Text style={{ color: colors.textPrimary, fontSize: 20, fontFamily: 'SpaceGrotesk-Bold' }}>
+                  {askTo ? `Ask ${askFirst}` : 'Broadcast'}
+                </Text>
                 <ShoutIcon size={44} active={true} />
               </View>
               <TextLink label="Cancel" onPress={() => router.back()} />
             </View>
 
-            <Text style={{ color: colors.textSecondary, fontSize: 16, lineHeight: 24, marginBottom: 16 }}>
-              Describe what you need. Our AI reads it, finds the right people in your circle, and routes it silently.
-            </Text>
+            {askTo ? (
+              <View style={{ marginBottom: 16 }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    alignSelf: 'flex-start',
+                    backgroundColor: colors.accentSoft,
+                    borderColor: colors.accentBorder,
+                    borderWidth: 1,
+                    borderRadius: 999,
+                    paddingLeft: 12,
+                    paddingRight: 6,
+                    paddingVertical: 4,
+                    marginBottom: 12,
+                  }}
+                >
+                  <Text style={{ color: colors.accentText, fontSize: 14, fontFamily: 'Inter-SemiBold' }}>To: {askTo.name}</Text>
+                  <TouchableOpacity
+                    onPress={clearAsk}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel="Send to my whole circle instead"
+                    style={{ marginLeft: 6, paddingHorizontal: 6 }}
+                  >
+                    <Text style={{ color: colors.accentText, fontSize: 14 }}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+                <Text style={{ color: colors.textSecondary, fontSize: 16, lineHeight: 24 }}>
+                  Describe what you need. It goes straight to {askFirst} and stays between the two of you.
+                </Text>
+              </View>
+            ) : (
+              <Text style={{ color: colors.textSecondary, fontSize: 16, lineHeight: 24, marginBottom: 16 }}>
+                Describe what you need. Our AI reads it, finds the right people in your circle, and routes it silently.
+              </Text>
+            )}
 
             {/* Text input */}
             <View
@@ -584,14 +637,29 @@ export default function ShoutScreen() {
               }}
             >
               <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>
-                🎯 When you post, the AI Matching Engine finds the{' '}
-                <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }}>2–3 best-fit people</Text>{' '}
-                in your network and lets them know. Your circle can also see it in their feed.
+                {askTo ? (
+                  <>
+                    🎯 This goes straight to{' '}
+                    <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }}>{askTo.name}</Text>. They'll get a
+                    notification and can respond. The rest of your circle won't see it.
+                  </>
+                ) : (
+                  <>
+                    🎯 When you post, the AI Matching Engine finds the{' '}
+                    <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }}>2–3 best-fit people</Text>{' '}
+                    in your network and lets them know. Your circle can also see it in their feed.
+                  </>
+                )}
               </Text>
             </View>
 
             {/* CTA — dominant primary action */}
-            <Button label="Broadcast to My Circle" onPress={handleSend} isLoading={isCreating} className="mb-3" />
+            <Button
+              label={askTo ? `Send to ${askFirst}` : 'Broadcast to My Circle'}
+              onPress={handleSend}
+              isLoading={isCreating}
+              className="mb-3"
+            />
 
             <Button
               label="Edit Shout-Out"
@@ -615,10 +683,14 @@ export default function ShoutScreen() {
             <ShoutIcon size={72} active />
           </View>
           <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'SpaceGrotesk-Bold', textAlign: 'center', marginBottom: 8 }}>
-            Shout-out posted!
+            {askTo ? (directDelivered === false ? 'Not delivered' : `Sent to ${askFirst}!`) : 'Shout-out posted!'}
           </Text>
           <Text style={{ color: colors.textSecondary, fontSize: 15, textAlign: 'center', lineHeight: 22, marginBottom: 28 }}>
-            Your circle can see it in their feed.
+            {askTo
+              ? directDelivered === false
+                ? `${askFirst} isn't taking direct requests right now. Your request was saved, but only you can see it. Try a broadcast to your circle instead.`
+                : `${askFirst} will get a notification and can respond. It's private to the two of you.`
+              : 'Your circle can see it in their feed.'}
           </Text>
 
           <View style={{ width: '100%', marginBottom: 28 }} accessibilityLiveRegion="polite">

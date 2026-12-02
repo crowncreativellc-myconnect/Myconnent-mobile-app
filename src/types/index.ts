@@ -110,6 +110,8 @@ export interface ShoutOut {
   chat?: Chat;
   match_degree?: MatchDegree;
   trust_path?: TrustPathHop[];
+  /** Sent to one person via "Ask <name>"; hidden from the rest of the circle. */
+  is_direct?: boolean;
 }
 
 export interface ShoutParseResult {

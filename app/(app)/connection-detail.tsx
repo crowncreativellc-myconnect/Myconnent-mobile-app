@@ -13,7 +13,7 @@ import { TrustBadge } from '../../src/components/TrustBadge';
 import { KonnectPointsBadge } from '../../src/components/KonnectPointsBadge';
 import { Button } from '../../src/components/Button';
 import { LoadingSpinner } from '../../src/components/LoadingSpinner';
-import { db, PUBLIC_PROFILE_COLUMNS } from '../../src/lib/supabase';
+import { db, supabase, PUBLIC_PROFILE_COLUMNS } from '../../src/lib/supabase';
 import { useSession } from '../../src/hooks/useSession';
 import { useTheme } from '../../src/hooks/useTheme';
 import { useTrustScores } from '../../src/hooks/useVisibleTrustScores';
@@ -53,8 +53,23 @@ export default function ConnectionDetailScreen() {
       });
   }, [id]);
 
-  const handleShoutOut = () => {
-    router.push('/(app)/shout');
+  // "Ask <name>": only offered if their "Who can shout-out to me" allows you.
+  const [canAsk, setCanAsk] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!id || id === userId) return;
+    let cancelled = false;
+    void supabase.rpc('can_ask', { p_user: id }).then(({ data }) => {
+      if (!cancelled) setCanAsk(data === true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, userId]);
+
+  const firstName = (profile?.full_name ?? '').trim().split(/\s+/)[0] || 'them';
+  const handleAsk = () => {
+    if (!profile) return;
+    router.push({ pathname: '/(app)/shout', params: { toId: profile.id, toName: profile.full_name } });
   };
 
   const handleRemoveConnection = () => {
@@ -232,12 +247,14 @@ export default function ConnectionDetailScreen() {
           {/* Actions */}
           {!isOwnProfile && (
             <View style={{ gap: 12, marginTop: 8 }}>
-              <Button
-                label="Broadcast"
-                onPress={handleShoutOut}
-                fullWidth
-                size="lg"
-              />
+              {canAsk === true && (
+                <Button label={`Ask ${firstName}`} onPress={handleAsk} fullWidth size="lg" />
+              )}
+              {canAsk === false && (
+                <Text style={{ color: colors.textMuted, fontSize: 13, textAlign: 'center' }}>
+                  {firstName} isn't taking direct requests right now.
+                </Text>
+              )}
               <Button
                 label="Remove from Circle"
                 onPress={handleRemoveConnection}

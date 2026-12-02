@@ -331,12 +331,14 @@ async function rematchShout(
 
   const { data: shout, error } = await supa
     .from('shouts')
-    .select('id, author_id, status, raw_text, draft_text, skill_tags')
+    .select('id, author_id, status, raw_text, draft_text, skill_tags, is_direct')
     .eq('id', shoutId)
     .maybeSingle();
   if (error) return json({ error: 'Could not load shout' }, 500);
   if (!shout || shout.author_id !== caller.userId) return json({ error: 'Shout not found' }, 404);
   if (shout.status !== 'active') return json({ error: 'Only open shout-outs can be re-matched' }, 409);
+  // A direct ask stays with the person it was sent to.
+  if (shout.is_direct) return json({ error: 'Direct asks aren\'t re-matched' }, 409);
 
   const rawText = String(shout.raw_text || shout.draft_text || '');
   const storedTags = (shout.skill_tags as string[] | null) ?? [];
