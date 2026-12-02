@@ -68,6 +68,9 @@ Prices live in App Store Connect only; the app shows whatever the store returns.
    Authorization header = a long random string (same as `REVENUECAT_WEBHOOK_AUTH`).
 
 ### 3. Supabase
+The migration and functions below were **already applied/deployed on
+2026-12-02** (inert until the secrets exist). At go-live only the secrets are
+needed; re-run the deploys only if the code changed.
 ```sh
 supabase db push                       # applies 20261206_subscriptions.sql
 supabase secrets set REVENUECAT_SECRET_API_KEY=sk_... REVENUECAT_WEBHOOK_AUTH=<random>
@@ -88,6 +91,13 @@ Then press **Send test event** in RevenueCat; it should return 200 and a
    free sandbox purchases), restore, and cancel.
 4. Submit the build **with the subscriptions attached** in App Store Connect:
    the first subscription is reviewed together with an app version.
+
+### 5. Privacy disclosures (before that submission)
+1. App Store Connect → App Privacy: add **Purchases → Purchase History**
+   (linked to the user, used for app functionality).
+2. `website/privacy.html`: add RevenueCat (subscription management) and Apple
+   (payment processing) to the list of service providers, and note that we
+   keep billing event records for support and refunds.
 
 ## Notes
 - Sandbox purchases also grant Premium (App Review and TestFlight testers use sandbox).
