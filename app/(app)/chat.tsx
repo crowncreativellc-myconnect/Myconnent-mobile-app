@@ -80,8 +80,10 @@ export default function ChatScreen() {
   // ─── Realtime subscription on messages ──────────────────────────────────────
   useEffect(() => {
     if (!chat?.id) return;
+    // Live messages from the other person (and echoes of our own, which
+    // handleSend already added, hence the de-dupe by id).
     const channel = subscribeToMessages(chat.id, (newMessage) => {
-      setMessages((prev) => [...prev, newMessage]);
+      setMessages((prev) => (prev.some((m) => m.id === newMessage.id) ? prev : [...prev, newMessage]));
     });
     return () => {
       closeRealtimeChannel(channel);
@@ -104,6 +106,11 @@ export default function ChatScreen() {
     if (!chat?.id) return;
     setModerationError(null);
     const result = await sendMessage(chat.id, body);
+    if (result.data) {
+      // Show it right away; don't wait for the realtime echo.
+      const sent = result.data;
+      setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
+    }
     if (result.error) {
       if (result.error.code) {
         setModerationError({ reason: result.error.message, suggestion: null });
@@ -275,7 +282,7 @@ export default function ChatScreen() {
                 if (otherParticipant) {
                   router.push({
                     pathname: '/(app)/connection-detail',
-                    params: { userId: otherParticipant.id },
+                    params: { id: otherParticipant.id },
                   });
                 }
               }}
