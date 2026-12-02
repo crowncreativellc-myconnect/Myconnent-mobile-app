@@ -200,8 +200,8 @@ export default function ChatScreen() {
         onPress: () => {
           if (chat?.shout_id) {
             router.push({
-              pathname: '/(app)/shout-detail',
-              params: { shoutId: chat.shout_id },
+              pathname: '/(app)/shout/[id]',
+              params: { id: chat.shout_id },
             });
           }
         },
