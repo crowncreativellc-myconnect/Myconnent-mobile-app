@@ -13,7 +13,7 @@ import { TrustBadge } from '../../../src/components/TrustBadge';
 import { TrustPathCard } from '../../../src/components/TrustPathCard';
 import { Button } from '../../../src/components/Button';
 import { LoadingSpinner } from '../../../src/components/LoadingSpinner';
-import { db, PUBLIC_PROFILE_COLUMNS } from '../../../src/lib/supabase';
+import { db, supabase, invokeEdgeFunction, PUBLIC_PROFILE_COLUMNS } from '../../../src/lib/supabase';
 import { useSession } from '../../../src/hooks/useSession';
 import { useTrustScores } from '../../../src/hooks/useVisibleTrustScores';
 import { useShoutStore } from '../../../src/store/shoutStore';
@@ -103,23 +103,51 @@ export default function ShoutDetailScreen() {
     void fetchShout();
   }, [fetchShout]);
 
+  // ─── Re-match (author) ─────────────────────────────────────────────────────────
+  // Re-parses the request and re-runs matching with the typo-tolerant, AI
+  // matcher; anyone newly matched is notified.
+  const [isRematching, setIsRematching] = useState(false);
+  const handleRematch = async () => {
+    if (!shout) return;
+    setIsRematching(true);
+    const { data, error: fnError } = await invokeEdgeFunction<
+      { rematch_shout_id: string },
+      { matches?: unknown[] }
+    >('parse-shout', { rematch_shout_id: shout.id });
+    setIsRematching(false);
+    if (fnError) {
+      Alert.alert('Couldn\'t search again', 'Please try again in a moment.');
+      return;
+    }
+    await fetchShout();
+    const n = data?.matches?.length ?? 0;
+    Alert.alert(
+      n > 0 ? 'Matches found' : 'No matches yet',
+      n > 0
+        ? `We found ${n} ${n === 1 ? 'person' : 'people'} in your network who can help and let them know.`
+        : 'Nobody in your network lists a matching skill yet. Your circle can still see your shout-out.',
+    );
+  };
+
   // ─── Accept Shout ─────────────────────────────────────────────────────────────
   const handleAccept = async () => {
     if (!shout || !userId) return;
     setIsAccepting(true);
 
     try {
-      const { error: updateError } = await db
-        .shouts()
-        .update({ status: 'accepted', accepted_by_id: userId })
-        .eq('id', shout.id);
-
-      if (updateError) throw updateError;
+      // Server checks you're matched or in their circle, marks it accepted,
+      // opens the chat, and notifies the poster.
+      const { error: rpcError } = await supabase.rpc('accept_shout', { p_shout_id: shout.id });
+      if (rpcError) throw new Error(/no longer open/i.test(rpcError.message)
+        ? 'Someone else already accepted this shout-out.'
+        : 'Couldn\'t accept this shout-out. Please try again.');
 
       setShout((prev) => prev ? { ...prev, status: 'accepted', accepted_by_id: userId } : prev);
-      Alert.alert('Accepted!', "The requester has been notified. Reach out to get started.");
+      Alert.alert('You\'re on it!', 'We\'ve let them know and opened a private chat.', [
+        { text: 'Open Chat', onPress: () => router.push({ pathname: '/(app)/chat', params: { shoutId: shout.id } }) },
+      ]);
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to accept shout');
+      Alert.alert('Couldn\'t accept', err instanceof Error ? err.message : 'Failed to accept shout');
     } finally {
       setIsAccepting(false);
     }
@@ -151,9 +179,11 @@ export default function ShoutDetailScreen() {
   const urgencyColor = URGENCY_COLORS[shout.urgency];
   const statusColor = STATUS_COLORS[shout.status] ?? '#94A3B8';
   const statusLabel = STATUS_LABELS[shout.status] ?? shout.status;
-  const isMatched = userId ? shout.matched_user_ids.includes(userId) : false;
   const isAuthor = userId === shout.author_id;
-  const canAccept = isMatched && shout.status === 'active' && !isAuthor;
+  // You can only load a shout you're matched to or that's from your circle
+  // (database rules), so anyone viewing it who isn't the author may respond.
+  const canAccept = shout.status === 'active' && !isAuthor;
+  const isMyJob = !!userId && shout.status === 'accepted' && shout.accepted_by_id === userId;
 
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={['top']}>
@@ -278,6 +308,23 @@ export default function ShoutDetailScreen() {
             </View>
           )}
 
+          {/* Author: re-run matching on an open shout-out */}
+          {isAuthor && shout.status === 'active' && (
+            <View style={{ alignItems: 'flex-start' }}>
+              <Text className="text-text-secondary text-xs mb-1">
+                {matchedUsers.length === 0
+                  ? 'Nobody matched yet.'
+                  : 'Added skills to your profile network since posting?'}
+              </Text>
+              <TextLink
+                label={isRematching ? 'Finding people…' : 'Find matches again'}
+                align="left"
+                disabled={isRematching}
+                onPress={() => void handleRematch()}
+              />
+            </View>
+          )}
+
           {/* Matched users */}
           {matchedUsers.length > 0 && (
             <View>
@@ -341,6 +388,18 @@ export default function ShoutDetailScreen() {
 
         </View>
       </ScrollView>
+
+      {/* Open the chat for a job you've accepted */}
+      {isMyJob && (
+        <View className="absolute bottom-0 left-0 right-0 px-5 pb-8 pt-4 bg-surface border-t border-surface-border">
+          <Button
+            label="Open Chat"
+            onPress={() => router.push({ pathname: '/(app)/chat', params: { shoutId: shout.id } })}
+            fullWidth
+            size="lg"
+          />
+        </View>
+      )}
 
       {/* Accept CTA */}
       {canAccept && (

@@ -147,8 +147,16 @@ export default function HomeScreen() {
 
   const source = activeShouts;
 
-  const firstDegree = source.filter((s) => !s.second_degree_match);
-  const secondDegree = source.filter((s) => s.second_degree_match?.is_second_degree);
+  // Top section: your own shout-outs, your circle's, and ones matched to you
+  // from your circle. "Extended circle": shout-outs from further out that
+  // were matched to you (you can only see those because you were matched).
+  const isExtended = (s: typeof source[number]) =>
+    s.author_id !== profile?.id &&
+    (s.match_degree ?? 1) >= 2 &&
+    !!profile?.id &&
+    (s.matched_user_ids ?? []).includes(profile.id);
+  const firstDegree = source.filter((s) => !isExtended(s));
+  const secondDegree = source.filter(isExtended);
 
   let shoutIndex = 0;
   const feedItems: FeedItem[] = [

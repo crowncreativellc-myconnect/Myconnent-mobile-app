@@ -448,7 +448,11 @@ export default function ChatScreen() {
             onSend={handleSend}
             isScreening={isScreening}
             isLocked={isChatLocked}
-            onMarkComplete={handleMarkComplete}
+            onMarkComplete={
+              chat?.shout?.author_id === profile?.id && chat?.shout?.status === 'accepted'
+                ? handleMarkComplete
+                : undefined
+            }
           />
         </KeyboardAvoidingView>
 
