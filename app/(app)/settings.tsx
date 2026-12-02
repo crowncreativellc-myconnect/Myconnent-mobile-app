@@ -34,6 +34,14 @@ interface SettingRowProps {
   colors: ThemeColors;
 }
 
+function SectionLabel({ title, colors }: { title: string; colors: ThemeColors }) {
+  return (
+    <Text style={{ color: colors.textMuted, fontSize: 11, fontFamily: 'Inter-SemiBold', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>
+      {title}
+    </Text>
+  );
+}
+
 function SettingRow({ label, value, onPress, rightElement, destructive, colors }: SettingRowProps) {
   return (
     <TouchableOpacity
@@ -302,12 +310,6 @@ export default function SettingsScreen() {
     void WebBrowser.openBrowserAsync(url);
   };
 
-  const SectionLabel = ({ title }: { title: string }) => (
-    <Text style={{ color: colors.textMuted, fontSize: 11, fontFamily: 'Inter-SemiBold', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>
-      {title}
-    </Text>
-  );
-
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
@@ -340,7 +342,7 @@ export default function SettingsScreen() {
 
         {/* Account */}
         <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
-          <SectionLabel title="Account" />
+          <SectionLabel title="Account" colors={colors} />
           <Card variant="bordered">
             <SettingRow colors={colors} label="Edit Profile" onPress={() => router.push('/(app)/profile-edit')} />
             <SettingRow colors={colors} label="Change Email" onPress={handleChangeEmail} />
@@ -361,7 +363,7 @@ export default function SettingsScreen() {
 
         {/* Notifications */}
         <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
-          <SectionLabel title="Notifications" />
+          <SectionLabel title="Notifications" colors={colors} />
           <Card variant="bordered">
             {(
               [
@@ -392,7 +394,7 @@ export default function SettingsScreen() {
 
         {/* Privacy & Trust */}
         <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
-          <SectionLabel title="Privacy & Trust" />
+          <SectionLabel title="Privacy & Trust" colors={colors} />
           <Card variant="bordered">
             {(Object.keys(SHEET_DEFS) as SheetKey[]).map((key) => {
               const def = SHEET_DEFS[key] as PrivacySettingDef<string>;
@@ -429,7 +431,7 @@ export default function SettingsScreen() {
 
         {/* Support */}
         <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
-          <SectionLabel title="Support" />
+          <SectionLabel title="Support" colors={colors} />
           <Card variant="bordered">
             {LINKS.helpCenter && (
               <SettingRow colors={colors} label="Help Center" onPress={() => openLink(LINKS.helpCenter!)} />

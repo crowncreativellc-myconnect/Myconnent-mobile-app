@@ -1,3 +1,5 @@
+import type { SubscriptionTier } from '../lib/subscriptionTier';
+
 // ─── User & Profile ───────────────────────────────────────────────────────────
 
 export type TrustTier = 'Member' | 'Connector' | 'Trusted' | 'Founding';
@@ -45,7 +47,6 @@ export type ReviewVisibility = 'everyone' | 'circle' | 'score_only' | 'only_me';
 
 // ─── Subscription ────────────────────────────────────────────────────────────
 
-import type { SubscriptionTier } from '../lib/subscriptionTier';
 export type { SubscriptionTier };
 
 export interface AuthUser {

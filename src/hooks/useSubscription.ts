@@ -47,10 +47,27 @@ export function useSubscription(options: { loadOffering?: boolean } = {}) {
     }
   }, []);
 
+  // Initial load. State is only set once the request settles, and not at all
+  // if the screen has gone away by then.
   useEffect(() => {
-    if (shouldLoad) void fetchOffering();
-  }, [shouldLoad, fetchOffering]);
+    if (!shouldLoad) return;
+    let cancelled = false;
+    getCurrentOffering()
+      .then((current) => {
+        if (!cancelled) setOffering(current);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setOfferingError(err instanceof Error ? err.message : 'Couldn\'t load plans.');
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingOffering(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldLoad]);
 
+  /** "Try again" on the upgrade screen. */
   const reloadOffering = useCallback(async () => {
     if (!enabled) return;
     setIsLoadingOffering(true);

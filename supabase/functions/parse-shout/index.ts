@@ -3,7 +3,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import Anthropic from 'npm:@anthropic-ai/sdk';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { effectiveTier, type SubscriptionTier } from '../_shared/subscriptionTier.ts';
 
 // ─── Feature flags (mirrored from src/constants/featureFlags.ts) ──────────────
@@ -347,7 +347,7 @@ async function findMatchesForShout(
 // supabase/migrations/20261123_privacy_settings.sql, which also strips them
 // from shouts.matched_user_ids on insert, so this is the first of two checks.
 async function allowedRecipients(
-  supa: ReturnType<typeof createClient>,
+  supa: SupabaseClient,
   candidates: MatchPreview[],
 ): Promise<MatchPreview[]> {
   if (candidates.length === 0) return candidates;
@@ -384,7 +384,7 @@ async function allowedRecipients(
 // Finds users who share hashed contacts with the author and treats them as
 // 2nd-degree matches with a synthetic ghost-bridge trust path.
 async function ghostBridgedMatches(
-  supa: ReturnType<typeof createClient>,
+  supa: SupabaseClient,
   authorId: string,
   skillTags: string[],
 ): Promise<MatchPreview[]> {
@@ -462,7 +462,7 @@ async function ghostBridgedMatches(
 // Issues the graph walk at the given target degree, then scores every unique
 // candidate and returns them sorted best-first.
 async function walkAndScore(
-  supa: ReturnType<typeof createClient>,
+  supa: SupabaseClient,
   authorId: string,
   skillTags: string[],
   targetDegree: number,
