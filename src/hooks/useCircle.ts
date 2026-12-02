@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import * as Linking from 'expo-linking';
 import * as SMS from 'expo-sms';
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import { supabase, db } from '../lib/supabase';
+import { supabase, db, realtimeChannel, closeRealtimeChannel } from '../lib/supabase';
 import { useCircleStore } from '../store/circleStore';
 import { useSession } from './useSession';
 import {
@@ -103,8 +103,7 @@ export function useCircle({ live = false }: { live?: boolean } = {}) {
 
   useEffect(() => {
     if (!live || !userId) return;
-    const channel = supabase
-      .channel(`circle-invites:${userId}`)
+    const channel = realtimeChannel(`circle-invites:${userId}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'circle_invites', filter: `inviter_id=eq.${userId}` },
@@ -116,7 +115,7 @@ export function useCircle({ live = false }: { live?: boolean } = {}) {
       )
       .subscribe();
     return () => {
-      void channel.unsubscribe();
+      closeRealtimeChannel(channel);
     };
   }, [live, userId, upsertInvites]);
 

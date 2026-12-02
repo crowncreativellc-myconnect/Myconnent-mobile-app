@@ -69,3 +69,24 @@ export async function invokeEdgeFunction<TBody, TResponse>(
     return { data: null, error: new Error(message) };
   }
 }
+
+// ─── Realtime channels ────────────────────────────────────────────────────────
+// supabase.channel(name) returns the EXISTING channel when one with that name
+// is still registered. If a screen remounts before its old channel is gone
+// (fast navigation, onboarding → Home), adding listeners to that
+// already-subscribed channel throws "cannot add postgres_changes callbacks …
+// after subscribe()". So every subscription gets its own name, and cleanup
+// removes the channel from the client rather than only unsubscribing.
+
+let channelSeq = 0;
+
+/** A new, uniquely named realtime channel. `base` is just for debugging. */
+export function realtimeChannel(base: string) {
+  channelSeq += 1;
+  return supabase.channel(`${base}#${channelSeq}-${Math.random().toString(36).slice(2, 8)}`);
+}
+
+/** Unsubscribes and unregisters a channel. Safe to call more than once. */
+export function closeRealtimeChannel(channel: ReturnType<typeof supabase.channel>): void {
+  void supabase.removeChannel(channel);
+}

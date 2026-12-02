@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { supabase, invokeEdgeFunction, PUBLIC_PROFILE_COLUMNS } from '../lib/supabase';
+import { supabase, invokeEdgeFunction, PUBLIC_PROFILE_COLUMNS, realtimeChannel } from '../lib/supabase';
 import { runLocalModeration, normaliseInput, getSuggestion } from '../utils/moderationPatterns';
 import { useSession } from './useSession';
 import type {
@@ -165,8 +165,7 @@ export function useChat() {
   // ─── subscribeToMessages ────────────────────────────────────────────────────
   const subscribeToMessages = useCallback(
     (chatId: string, onNewMessage: (message: ChatMessage) => void): RealtimeChannel => {
-      return supabase
-        .channel(`chat-messages-${chatId}`)
+      return realtimeChannel(`chat-messages-${chatId}`)
         .on(
           'postgres_changes',
           {
