@@ -17,6 +17,8 @@ import { usePrivacySettings } from '../../src/hooks/usePrivacySettings';
 import { LINKS } from '../../src/lib/links';
 import { useSubscription } from '../../src/hooks/useSubscription';
 import { TIER_LABELS } from '../../src/constants/plans';
+import { useNotificationPrefs } from '../../src/hooks/useNotificationPrefs';
+import { NOTIFICATION_PREF_ROWS } from '../../src/lib/notificationPrefs';
 import {
   REVIEW_SETTING,
   SHOUT_SETTING,
@@ -180,14 +182,7 @@ export default function SettingsScreen() {
   const subscription = useSubscription();
   const [isDeleting, setIsDeleting] = useState(false);
   const { colors } = useTheme();
-  const [notifications, setNotifications] = useState({
-    shoutMatched: true,
-    shoutAccepted: true,
-    reviewReceived: true,
-    connectionRequest: true,
-    pointsEarned: false,
-    digest: true,
-  });
+  const notificationPrefs = useNotificationPrefs();
 
   const privacy = usePrivacySettings();
   const [openSheet, setOpenSheet] = useState<SheetKey | null>(null);
@@ -365,26 +360,29 @@ export default function SettingsScreen() {
         <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
           <SectionLabel title="Notifications" colors={colors} />
           <Card variant="bordered">
-            {(
-              [
-                { key: 'shoutMatched', label: 'Shout-out matched to me' },
-                { key: 'shoutAccepted', label: 'My shout-out accepted' },
-                { key: 'reviewReceived', label: 'Review received' },
-                { key: 'connectionRequest', label: 'Connection requests' },
-                { key: 'pointsEarned', label: 'Points earned' },
-                { key: 'digest', label: 'Weekly digest email' },
-              ] as const
-            ).map(({ key, label }) => (
+            {notificationPrefs.permission !== 'granted' && notificationPrefs.permission !== 'unknown' && (
+              <SettingRow
+                colors={colors}
+                label="Push notifications are off"
+                value={notificationPrefs.permission === 'denied' ? 'Open Settings' : 'Turn on'}
+                onPress={() => void notificationPrefs.enablePush()}
+              />
+            )}
+            {NOTIFICATION_PREF_ROWS.map(({ key, label }) => (
               <SettingRow
                 key={key}
                 colors={colors}
                 label={label}
                 rightElement={
                   <Switch
-                    value={notifications[key]}
-                    onValueChange={(v) => setNotifications((n) => ({ ...n, [key]: v }))}
+                    value={notificationPrefs.prefs[key]}
+                    onValueChange={async (v) => {
+                      const result = await notificationPrefs.update(key, v);
+                      if (result.error) Alert.alert('Couldn\'t save', 'Please try again.');
+                    }}
                     trackColor={{ false: colors.border, true: '#4F6EF7' }}
                     thumbColor="#ffffff"
+                    accessibilityLabel={label}
                   />
                 }
               />

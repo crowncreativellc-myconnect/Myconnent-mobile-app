@@ -34,6 +34,8 @@ export interface UserProfile {
   subscription_tier?: SubscriptionTier;
   /** When the paid plan lapses unless renewed; null = no expiry. Own profile only. */
   premium_expires_at?: string | null;
+  /** Own profile only. Push preferences; see src/lib/notificationPrefs.ts. */
+  notification_prefs?: Record<string, boolean>;
   // Settings → Privacy & Trust (see src/lib/privacySettings.ts)
   trust_score_visibility?: TrustScoreVisibility;
   shout_permission?: ShoutPermission;
