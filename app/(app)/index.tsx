@@ -180,14 +180,11 @@ export default function HomeScreen() {
   const handleShoutPress = useCallback(
     (shout: ShoutOut) => {
       if (!profile) return;
-      const isParticipant =
-        shout.author_id === profile.id || shout.matched_user_ids.includes(profile.id);
-      if (isParticipant) {
-        setSelectedShout(shout);
-        router.push({ pathname: '/(app)/shout-detail', params: { shoutId: shout.id } });
-      } else {
-        Alert.alert('Not your shout', 'This shout-out is not yours.');
-      }
+      // Anything in your feed is yours to open: your own, matched to you, or
+      // from your circle (the database only returns those). The detail
+      // screen has Respond / Open Chat / Find matches again.
+      setSelectedShout(shout);
+      router.push({ pathname: '/(app)/shout/[id]', params: { id: shout.id } });
     },
     [profile, setSelectedShout],
   );
@@ -323,6 +320,9 @@ export default function HomeScreen() {
                   isMatched={item.shout.matched_user_ids?.includes(profile?.id ?? '')}
                   matchDegree={item.shout.match_degree}
                   onDelete={handleDeleteShout}
+                  onAccept={(shoutId) =>
+                    router.push({ pathname: '/(app)/shout/[id]', params: { id: shoutId } })
+                  }
                   onOpenChat={(shoutId) =>
                     router.push({ pathname: '/(app)/chat', params: { shoutId } })
                   }

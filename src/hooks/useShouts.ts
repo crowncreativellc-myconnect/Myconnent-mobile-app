@@ -336,10 +336,12 @@ export function useShouts() {
     async (rawText: string): Promise<ApiResult<ShoutParseResult>> => {
       setParsing(true);
       try {
+        // Parse only (fast). People are matched after posting:
+        // see findMatchesForPostedShout.
         const { data, error } = await invokeEdgeFunction<
-          { raw_text: string },
+          { raw_text: string; skip_matching: boolean },
           ShoutParseResult
-        >('parse-shout', { raw_text: rawText });
+        >('parse-shout', { raw_text: rawText, skip_matching: true });
 
         if (error) throw error;
         if (!data) throw new Error('No parse result returned');
@@ -514,6 +516,28 @@ export function useShouts() {
     [updateShout],
   );
 
+  // ─── Match a just-posted shout ──────────────────────────────────────────────
+  // The server finds the best-fit people in the author's network, saves them
+  // on the shout and notifies them. Uses the tags the shout was posted with.
+  const findMatchesForPostedShout = useCallback(
+    async (shoutId: string): Promise<ApiResult<DegreeExpansionResult[]>> => {
+      const { data, error } = await invokeEdgeFunction<
+        { rematch_shout_id: string; reparse: boolean },
+        { matches?: DegreeExpansionResult[] }
+      >('parse-shout', { rematch_shout_id: shoutId, reparse: false });
+      if (error) return { data: null, error: { message: error.message } };
+      const matches = data?.matches ?? [];
+      const best = matches[0];
+      updateShout(shoutId, {
+        matched_user_ids: matches.map((m) => m.matched_user_id),
+        match_degree: best?.degree,
+        trust_path: best?.trust_path,
+      } as Partial<ShoutOut>);
+      return { data: matches, error: null };
+    },
+    [updateShout],
+  );
+
   return {
     activeShouts,
     draftParse,
@@ -526,6 +550,7 @@ export function useShouts() {
     deleteShout,
     confirmCompletion,
     fetchMatchesForShout,
+    findMatchesForPostedShout,
     refreshFeed: fetchFeed,
     clearDraft,
   };

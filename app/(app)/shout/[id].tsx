@@ -183,7 +183,11 @@ export default function ShoutDetailScreen() {
   // You can only load a shout you're matched to or that's from your circle
   // (database rules), so anyone viewing it who isn't the author may respond.
   const canAccept = shout.status === 'active' && !isAuthor;
-  const isMyJob = !!userId && shout.status === 'accepted' && shout.accepted_by_id === userId;
+  // The helper and the poster both get into the job's chat once accepted.
+  const isMyJob =
+    !!userId &&
+    shout.status === 'accepted' &&
+    (shout.accepted_by_id === userId || (isAuthor && !!shout.accepted_by_id));
 
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={['top']}>

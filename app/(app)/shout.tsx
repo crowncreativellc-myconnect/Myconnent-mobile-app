@@ -7,6 +7,7 @@ import {
   ScrollView,
   Animated,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -165,7 +166,7 @@ function PromptChip({ prompt, onPress }: { prompt: string; onPress: () => void }
 }
 
 export default function ShoutScreen() {
-  const { parseInput, createShout, draftParse, isParsing, isCreating, clearDraft } = useShouts();
+  const { parseInput, createShout, findMatchesForPostedShout, draftParse, isParsing, isCreating, clearDraft } = useShouts();
   const { runPreScreen, moderationResult, isScreening, clearModeration } = useModeration();
   const reduceMotion = useReduceMotion();
   const { colors } = useTheme();
@@ -179,6 +180,8 @@ export default function ShoutScreen() {
     Array<{ match: DegreeExpansionResult; profile: UserProfile }>
   >([]);
   const scoreOf = useTrustScores(matchProfiles.map((m) => m.profile.id));
+  // Matching runs after posting; this tracks it for the confirmation screen.
+  const [matchState, setMatchState] = useState<'idle' | 'searching' | 'done' | 'error'>('idle');
 
   // AI confidence pulse animation
   const confidencePulse = useRef(new Animated.Value(1)).current;
@@ -191,41 +194,30 @@ export default function ShoutScreen() {
     ]).start();
   }, [step, reduceMotion, confidencePulse]);
 
-  // Hydrate match previews (profile lookups) when entering the preview step.
-  useEffect(() => {
-    if (step !== 'preview') return;
-    const parse = localParse ?? draftParse;
-    const matches = parse?.matches ?? [];
+  // Resolve matched user ids to profiles for the match cards.
+  const hydrateMatches = async (matches: DegreeExpansionResult[]) => {
     if (matches.length === 0) {
       setMatchProfiles([]);
       return;
     }
-
-    let cancelled = false;
-    (async () => {
-      try {
-        const ids = matches.map((m) => m.matched_user_id);
-        const { data, error } = await db.profiles().select(PUBLIC_PROFILE_COLUMNS).in('id', ids);
-        if (error || !data || cancelled) return;
-        const profileById = new Map<string, UserProfile>(
-          (data as UserProfile[]).map((p) => [p.id, p]),
-        );
-        const resolved = matches
-          .map((m) => {
-            const profile = profileById.get(m.matched_user_id);
-            return profile ? { match: m, profile } : null;
-          })
-          .filter((x): x is { match: DegreeExpansionResult; profile: UserProfile } => x !== null);
-        setMatchProfiles(resolved);
-      } catch (err) {
-        console.error('[shout] match hydration failed:', err);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [step, localParse, draftParse]);
+    const { data, error } = await db
+      .profiles()
+      .select(PUBLIC_PROFILE_COLUMNS)
+      .in('id', matches.map((m) => m.matched_user_id));
+    if (error || !data) {
+      setMatchProfiles([]);
+      return;
+    }
+    const profileById = new Map<string, UserProfile>((data as UserProfile[]).map((p) => [p.id, p]));
+    setMatchProfiles(
+      matches
+        .map((m) => {
+          const profile = profileById.get(m.matched_user_id);
+          return profile ? { match: m, profile } : null;
+        })
+        .filter((x): x is { match: DegreeExpansionResult; profile: UserProfile } => x !== null),
+    );
+  };
 
   // Debounced pre-screen — gate at 3 chars so short standalone hits ("zaa", "weed") still screen
   useEffect(() => {
@@ -300,17 +292,30 @@ export default function ShoutScreen() {
     const parse = localParse ?? draftParse;
     if (!parse) return;
     const result = await createShout(parse, rawText);
-    if (result.error) {
-      Alert.alert('Error', result.error.message);
+    if (result.error || !result.data) {
+      Alert.alert('Error', result.error?.message ?? 'Could not post your shout-out.');
       return;
     }
+    // Posted. Now find (and notify) the best-fit people while the
+    // confirmation screen shows progress.
+    setMatchProfiles([]);
+    setMatchState('searching');
     setStep('sent');
+    const matched = await findMatchesForPostedShout(result.data.id);
+    if (matched.error) {
+      setMatchState('error');
+      return;
+    }
+    await hydrateMatches(matched.data ?? []);
+    setMatchState('done');
   };
 
   const handleReset = () => {
     setRawText('');
     setLocalParse(null);
     setParseError(null);
+    setMatchProfiles([]);
+    setMatchState('idle');
     setStep('compose');
     clearDraft();
     clearModeration();
@@ -567,8 +572,68 @@ export default function ShoutScreen() {
               </View>
             </View>
 
-            {/* Who will see this — real match previews from the AI engine */}
-            {matchProfiles.length > 0 && (
+            {/* Matching note */}
+            <View
+              style={{
+                backgroundColor: colors.bgCard,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 16,
+                padding: 16,
+                marginBottom: 32,
+              }}
+            >
+              <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>
+                🎯 When you post, the AI Matching Engine finds the{' '}
+                <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }}>2–3 best-fit people</Text>{' '}
+                in your network and lets them know. Your circle can also see it in their feed.
+              </Text>
+            </View>
+
+            {/* CTA — dominant primary action */}
+            <Button label="Broadcast to My Circle" onPress={handleSend} isLoading={isCreating} className="mb-3" />
+
+            <Button
+              label="Edit Shout-Out"
+              onPress={() => setStep('compose')}
+              variant="ghost"
+              fullWidth
+              size="md"
+            />
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  // ─── Sent ─────────────────────────────────────────────────────────────────────
+  if (step === 'sent') {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 48, paddingBottom: 40, alignItems: 'center' }}>
+          <View style={{ marginBottom: 20 }}>
+            <ShoutIcon size={72} active />
+          </View>
+          <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'SpaceGrotesk-Bold', textAlign: 'center', marginBottom: 8 }}>
+            Shout-out posted!
+          </Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 15, textAlign: 'center', lineHeight: 22, marginBottom: 28 }}>
+            Your circle can see it in their feed.
+          </Text>
+
+          <View style={{ width: '100%', marginBottom: 28 }} accessibilityLiveRegion="polite">
+            {matchState === 'searching' && (
+              <Card variant="bordered">
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <ActivityIndicator color={colors.accentText} />
+                  <Text style={{ color: colors.textSecondary, fontSize: 14, marginLeft: 12, flex: 1 }}>
+                    Finding the best people in your network…
+                  </Text>
+                </View>
+              </Card>
+            )}
+
+            {matchState === 'done' && matchProfiles.length > 0 && (
               <View style={{ marginBottom: 20 }}>
                 <Text
                   style={{
@@ -578,9 +643,7 @@ export default function ShoutScreen() {
                     marginBottom: 12,
                   }}
                 >
-                  {matchProfiles.every((m) => m.match.degree === 1)
-                    ? 'Best matches in your circle'
-                    : 'Best matches — including 2nd degree'}
+                  {`We let ${matchProfiles.length === 1 ? 'this person' : `these ${matchProfiles.length} people`} know`}
                 </Text>
                 <View style={{ gap: 10 }}>
                   {matchProfiles.slice(0, 3).map(({ match, profile: p }) => (
@@ -612,87 +675,57 @@ export default function ShoutScreen() {
               </View>
             )}
 
-            {/* Matching note */}
-            <View
-              style={{
-                backgroundColor: colors.bgCard,
-                borderWidth: 1,
-                borderColor: colors.border,
-                borderRadius: 16,
-                padding: 16,
-                marginBottom: 32,
-              }}
-            >
-              <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>
-                🎯 The AI Matching Engine will silently route this to the{' '}
-                <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }}>2–3 best-fit connections</Text>{' '}
-                in your circle — not a broadcast to everyone.
-              </Text>
-            </View>
+            {matchState === 'done' && matchProfiles.length === 0 && (
+              <Card variant="bordered">
+                <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>
+                  Nobody in your network lists this skill yet. Your circle can still see it, and you can tap{' '}
+                  <Text style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}>Find matches again</Text>{' '}
+                  on your shout-out later as people join.
+                </Text>
+              </Card>
+            )}
 
-            {/* CTA — dominant primary action */}
-            <Button label="Broadcast to My Circle" onPress={handleSend} isLoading={isCreating} className="mb-3" />
-
-            <Button
-              label="Edit Shout-Out"
-              onPress={() => setStep('compose')}
-              variant="ghost"
-              fullWidth
-              size="md"
-            />
+            {matchState === 'error' && (
+              <Card variant="bordered">
+                <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>
+                  We couldn't search for matches just now. Your shout-out is posted. Open it from your feed and tap{' '}
+                  <Text style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}>Find matches again</Text>.
+                </Text>
+              </Card>
+            )}
           </View>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
 
-  // ─── Sent ─────────────────────────────────────────────────────────────────────
-  if (step === 'sent') {
-    return (
-      <SafeAreaView
-        style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}
-        edges={['top']}
-      >
-        <View style={{ marginBottom: 24 }}>
-          <ShoutIcon size={80} active />
-        </View>
-        <Text style={{ color: colors.textPrimary, fontSize: 24, fontFamily: 'SpaceGrotesk-Bold', textAlign: 'center', marginBottom: 12 }}>
-          Broadcast sent!
-        </Text>
-        <Text style={{ color: colors.textSecondary, fontSize: 16, textAlign: 'center', lineHeight: 24, marginBottom: 40 }}>
-          The AI matched your request to the best-fit connections in your circle.
-          When your match responds and both of you confirm, a private chat will open here in the app.
-        </Text>
-        <View
-          style={{
-            backgroundColor: 'rgba(246,201,14,0.08)',
-            borderWidth: 1,
-            borderColor: 'rgba(246,201,14,0.25)',
-            borderRadius: 16,
-            paddingHorizontal: 20,
-            paddingVertical: 16,
-            marginBottom: 40,
-            width: '100%',
-          }}
-        >
-          <Text style={{ color: '#F6C90E', fontSize: 14, textAlign: 'center', fontFamily: 'Inter-SemiBold' }}>
-            ⬡ You'll earn +50 Konnect Points once both parties mark the job complete inside the chat.
-          </Text>
-        </View>
-        <Button
-          label="Back to Feed"
-          onPress={() => { handleReset(); router.replace('/(app)'); }}
-          fullWidth
-          size="lg"
-        />
-        <Button
-          label="Broadcast Another"
-          onPress={handleReset}
-          variant="ghost"
-          fullWidth
-          size="md"
-          className="mt-3"
-        />
+          <View
+            style={{
+              backgroundColor: 'rgba(246,201,14,0.08)',
+              borderWidth: 1,
+              borderColor: 'rgba(246,201,14,0.25)',
+              borderRadius: 16,
+              paddingHorizontal: 20,
+              paddingVertical: 16,
+              marginBottom: 32,
+              width: '100%',
+            }}
+          >
+            <Text style={{ color: '#F6C90E', fontSize: 14, textAlign: 'center', fontFamily: 'Inter-SemiBold', lineHeight: 20 }}>
+              ⬡ When someone takes it on, a private chat opens. Mark the job complete there: they earn +50 Konnect Points and you earn +20.
+            </Text>
+          </View>
+          <Button
+            label="Back to Feed"
+            onPress={() => { handleReset(); router.replace('/(app)'); }}
+            fullWidth
+            size="lg"
+          />
+          <Button
+            label="Post Another"
+            onPress={handleReset}
+            variant="ghost"
+            fullWidth
+            size="md"
+            className="mt-3"
+          />
+        </ScrollView>
       </SafeAreaView>
     );
   }

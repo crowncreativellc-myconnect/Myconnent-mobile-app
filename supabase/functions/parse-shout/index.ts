@@ -30,8 +30,16 @@ type MatchDegree = 1 | 2 | 3 | 4 | 5 | 6;
 
 interface ParseRequest {
   raw_text?: string;
-  /** Re-run parsing + matching for one of the caller's own active shouts. */
+  /** Parse only; matching happens after posting (match_shout_id). */
+  skip_matching?: boolean;
+  /** Find + save matches for one of the caller's own active shouts. */
   rematch_shout_id?: string;
+  /**
+   * With rematch_shout_id: re-run the parser first (default true; used by
+   * "Find matches again" on old shouts). A just-posted shout passes false to
+   * reuse the tags it was saved with.
+   */
+  reparse?: boolean;
   // Older app builds also send author_id / subscription_tier. Both are
   // IGNORED: the author is the authenticated caller and the tier is read
   // from their profile, so a client can't match as someone else or claim a
@@ -273,7 +281,7 @@ serve(async (req: Request) => {
 
     // ── Re-match one of your own active shouts ──────────────────────────────
     if (typeof body.rematch_shout_id === 'string') {
-      return await rematchShout(ai, caller, body.rematch_shout_id);
+      return await rematchShout(ai, caller, body.rematch_shout_id, body.reparse !== false);
     }
 
     const rawText = body.raw_text;
@@ -282,8 +290,11 @@ serve(async (req: Request) => {
     }
 
     const parsed = await parseRequestText(ai, rawText);
+    if (body.skip_matching) return json(parsed);
 
     // ── Matching (best effort: the parse is still returned if it fails) ─────
+    // Older app builds match before posting; current builds post first and
+    // call { rematch_shout_id, reparse: false }.
     try {
       const matches = await findMatchesForShout(ai, caller.userId, caller.tier, {
         rawText,
@@ -305,21 +316,22 @@ serve(async (req: Request) => {
 });
 
 /**
- * Re-parses and re-matches an active shout the caller posted, then saves the
- * new tags and matches (which notifies anyone newly matched). Used for shouts
- * posted before matching understood typos and related skills.
+ * Finds and saves matches for an active shout the caller posted (which
+ * notifies anyone newly matched). reparse=true also re-runs the parser first,
+ * for shouts posted before it understood typos and related skills.
  */
 async function rematchShout(
   ai: Anthropic,
   caller: { userId: string; tier: SubscriptionTier; userClient: RpcClient },
   shoutId: string,
+  reparse: boolean,
 ): Promise<Response> {
   const supa = serviceClient();
   if (!supa) return json({ error: 'Not configured' }, 500);
 
   const { data: shout, error } = await supa
     .from('shouts')
-    .select('id, author_id, status, raw_text, draft_text')
+    .select('id, author_id, status, raw_text, draft_text, skill_tags')
     .eq('id', shoutId)
     .maybeSingle();
   if (error) return json({ error: 'Could not load shout' }, 500);
@@ -327,7 +339,10 @@ async function rematchShout(
   if (shout.status !== 'active') return json({ error: 'Only open shout-outs can be re-matched' }, 409);
 
   const rawText = String(shout.raw_text || shout.draft_text || '');
-  const parsed = await parseRequestText(ai, rawText);
+  const storedTags = (shout.skill_tags as string[] | null) ?? [];
+  const parsed = reparse || storedTags.length === 0
+    ? await parseRequestText(ai, rawText)
+    : { skill_tags: storedTags, draft_text: String(shout.draft_text || rawText) };
   const matches = await findMatchesForShout(ai, caller.userId, caller.tier, {
     rawText,
     draftText: parsed.draft_text,
