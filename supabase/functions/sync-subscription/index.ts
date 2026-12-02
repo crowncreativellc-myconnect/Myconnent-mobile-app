@@ -36,7 +36,7 @@ serve(async (req) => {
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false },
   });
-  const { data: userData, error: userErr } = await userClient.auth.getUser();
+  const { data: userData, error: userErr } = await userClient.auth.getUser(authHeader.slice('Bearer '.length));
   if (userErr || !userData.user) return json({ error: 'Not signed in' }, 401);
 
   const admin = createClient(supabaseUrl, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {

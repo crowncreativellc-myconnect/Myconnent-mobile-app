@@ -276,8 +276,13 @@ export default function ShoutScreen() {
 
     const result = await parseInput(rawText);
     if (result.error) {
+      // Parsing unavailable: keep the person's own words as skills so matching
+      // and "Find matches again" still have something real to work with.
+      const words = Array.from(
+        new Set(rawText.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4)),
+      ).slice(0, 3);
       const fallback: ShoutParseResult = {
-        skill_tags: ['professional_services'],
+        skill_tags: words.length > 0 ? words : ['general'],
         urgency: 'routine',
         complexity: 'simple_task',
         format: 'async',

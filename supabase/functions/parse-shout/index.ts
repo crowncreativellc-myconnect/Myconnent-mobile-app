@@ -3,7 +3,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import Anthropic from 'npm:@anthropic-ai/sdk';
-import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { effectiveTier, type SubscriptionTier } from '../_shared/subscriptionTier.ts';
 import { bridgeFactor, fuzzySkillFit, type SkillFit } from '../_shared/skillMatch.ts';
 import { aiSkillFits } from '../_shared/aiMatch.ts';
@@ -61,7 +61,10 @@ async function resolveCaller(
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false },
   });
-  const { data, error } = await userClient.auth.getUser();
+  // Pass the token explicitly: without a stored session, getUser() with no
+  // argument can't see the Authorization header on some supabase-js versions
+  // (2.39 treated every caller as signed out).
+  const { data, error } = await userClient.auth.getUser(authHeader.slice('Bearer '.length));
   if (error || !data.user) return null;
 
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
