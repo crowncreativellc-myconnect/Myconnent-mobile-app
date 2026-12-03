@@ -186,6 +186,8 @@ serve(async (req: Request) => {
       const sent: string[] = [];
       const failed: { id: string; error: string }[] = [];
       for (const inv of (claimed ?? []) as InviteRow[]) {
+        // Already in each other's circle: the database closed it as joined.
+        if (inv.status !== 'pending') continue;
         const link = linkFor(inv.token);
         const text = renderMessage(message, link);
         try {

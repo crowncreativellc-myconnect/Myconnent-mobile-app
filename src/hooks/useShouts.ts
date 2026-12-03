@@ -500,28 +500,6 @@ export function useShouts() {
     [],
   );
 
-  // ─── Confirm Completion ─────────────────────────────────────────────────────
-  const confirmCompletion = useCallback(
-    async (shoutId: string): Promise<ApiResult<ShoutOut>> => {
-      try {
-        const { data, error } = await db
-          .shouts()
-          .update({ status: 'completed', completed_at: new Date().toISOString() })
-          .eq('id', shoutId)
-          .select()
-          .single();
-
-        if (error) throw error;
-        updateShout(shoutId, { status: 'completed' });
-        return { data: data as ShoutOut, error: null };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to confirm completion';
-        return { data: null, error: { message } };
-      }
-    },
-    [updateShout],
-  );
-
   // ─── Match a just-posted shout ──────────────────────────────────────────────
   // The server finds the best-fit people in the author's network, saves them
   // on the shout and notifies them. Uses the tags the shout was posted with.
@@ -554,7 +532,6 @@ export function useShouts() {
     parseInput,
     createShout,
     deleteShout,
-    confirmCompletion,
     fetchMatchesForShout,
     findMatchesForPostedShout,
     refreshFeed: fetchFeed,
