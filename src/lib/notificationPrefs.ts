@@ -61,6 +61,7 @@ export function routeForNotification(
     case 'connection_accepted':
       return { pathname: '/(app)/connections' };
     case 'review_received':
+    case 'trust_tier_upgrade':
       return { pathname: '/(app)/profile' };
     case 'points_earned':
       return { pathname: '/(app)/points' };

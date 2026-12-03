@@ -40,6 +40,11 @@ describe('routeForNotification', () => {
     expect(routeForNotification({ type: 'circle_joined' })?.pathname).toBe('/(app)/connections');
   });
 
+  it('opens your profile for reviews and tier upgrades', () => {
+    expect(routeForNotification({ type: 'review_received' })?.pathname).toBe('/(app)/profile');
+    expect(routeForNotification({ type: 'trust_tier_upgrade' })?.pathname).toBe('/(app)/profile');
+  });
+
   it('ignores unknown or missing types', () => {
     expect(routeForNotification({ type: 'nope' })).toBeNull();
     expect(routeForNotification(undefined)).toBeNull();
