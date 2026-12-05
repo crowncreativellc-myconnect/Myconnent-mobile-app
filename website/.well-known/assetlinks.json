@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.myconnect.app",
+      "sha256_cert_fingerprints": [
+        "E0:E4:3B:6A:21:74:BB:CA:BF:B8:76:EF:52:9C:DD:0C:8D:EA:83:E4:03:D7:A6:A8:A7:5C:3F:7E:98:1E:8F:B5"
+      ]
+    }
+  }
+]

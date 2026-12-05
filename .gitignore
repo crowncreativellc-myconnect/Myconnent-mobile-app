@@ -36,6 +36,7 @@ android/
 
 # EAS
 google-services.json
+play-service-account.json
 GoogleService-Info.plist
 
 # IDE
