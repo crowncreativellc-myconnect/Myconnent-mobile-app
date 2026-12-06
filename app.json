@@ -20,12 +20,18 @@
       },
       "associatedDomains": [
         "applinks:mykonnect-app.com"
-      ]
+      ],
+      "icon": {
+        "light": "./assets/ios-icon-light.png",
+        "dark": "./assets/ios-icon-dark.png",
+        "tinted": "./assets/ios-icon-tinted.png"
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0B1630"
+        "foregroundImage": "./assets/adaptive-icon-foreground.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
+        "backgroundColor": "#2563EB"
       },
       "package": "com.myconnect.app",
       "versionCode": 1,
@@ -61,7 +67,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#5EE0C1",
+          "color": "#2563EB",
           "sounds": []
         }
       ],
@@ -85,7 +91,7 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#0B1630",
+          "backgroundColor": "#FFFFFF",
           "imageWidth": 200
         }
       ],

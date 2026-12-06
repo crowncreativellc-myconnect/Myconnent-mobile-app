@@ -126,7 +126,7 @@ myconnect/
 │       └── parse-shout/         # Edge Function: AI smart parsing
 │           └── index.ts
 │
-├── assets/                      # icon.png, splash.png, adaptive-icon.png
+├── assets/                      # app icons, splash and notification icon (from MyKonnect-Brand-Kit)
 ├── global.css                   # NativeWind entry
 ├── tailwind.config.js           # Brand color tokens
 ├── app.json                     # Expo config
