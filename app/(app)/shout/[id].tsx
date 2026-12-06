@@ -25,6 +25,7 @@ import {
 } from '../../../src/utils';
 import type { ShoutOut, UserProfile } from '../../../src/types';
 import { TextLink } from '../../../src/components/TextLink';
+import { useTheme } from '../../../src/hooks/useTheme';
 
 const STATUS_LABELS: Record<string, string> = {
   active: 'Open',
@@ -46,9 +47,31 @@ const STATUS_COLORS: Record<string, string> = {
   draft: '#94A3B8',
 };
 
+// Darker shades for light mode: the bright ones above are under 3:1 on white.
+const STATUS_COLORS_LIGHT: Record<string, string> = {
+  active: '#047857',
+  accepted: '#2F5BB7',
+  completed: '#6D28D9',
+  cancelled: '#B91C1C',
+  matching: '#B45309',
+  parsing: '#B45309',
+  draft: '#64748B',
+};
+
+const URGENCY_COLORS_LIGHT: Record<string, string> = {
+  routine: '#047857',
+  urgent: '#B45309',
+  asap: '#B91C1C',
+};
+
+const GREEN = { dark: '#10B981', light: '#047857' };
+const BLUE = { dark: '#4F6EF7', light: '#2F5BB7' };
+
 export default function ShoutDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { userId } = useSession();
+  const { isDark } = useTheme();
+  const tone = isDark ? 'dark' : 'light';
   const selectedShout = useShoutStore((s) => s.selectedShout);
 
   const [shout, setShout] = useState<ShoutOut | null>(
@@ -176,8 +199,10 @@ export default function ShoutDetailScreen() {
   }
 
   const author = shout.author;
-  const urgencyColor = URGENCY_COLORS[shout.urgency];
-  const statusColor = STATUS_COLORS[shout.status] ?? '#94A3B8';
+  const urgencyColor = isDark
+    ? URGENCY_COLORS[shout.urgency]
+    : URGENCY_COLORS_LIGHT[shout.urgency] ?? URGENCY_COLORS[shout.urgency];
+  const statusColor = (isDark ? STATUS_COLORS : STATUS_COLORS_LIGHT)[shout.status] ?? '#94A3B8';
   const statusLabel = STATUS_LABELS[shout.status] ?? shout.status;
   const isAuthor = userId === shout.author_id;
   // You can only load a shout you're matched to or that's from your circle
@@ -271,7 +296,7 @@ export default function ShoutDetailScreen() {
                     key={tag}
                     className="bg-brand-primary/10 border border-brand-primary/20 rounded-lg px-3 py-1.5"
                   >
-                    <Text className="text-brand-primary text-sm font-medium">
+                    <Text className="text-sm font-medium" style={{ color: BLUE[tone] }}>
                       {formatSkillTag(tag)}
                     </Text>
                   </View>
@@ -305,8 +330,8 @@ export default function ShoutDetailScreen() {
           {/* AI confidence */}
           {shout.ai_confidence != null && (
             <View className="bg-brand-accent/10 border border-brand-accent/20 rounded-2xl px-4 py-3 flex-row items-center justify-between">
-              <Text className="text-brand-accent text-sm font-semibold">AI Parse Confidence</Text>
-              <Text className="text-brand-accent font-bold">
+              <Text className="text-sm font-semibold" style={{ color: GREEN[tone] }}>AI Parse Confidence</Text>
+              <Text className="font-bold" style={{ color: GREEN[tone] }}>
                 {Math.round(shout.ai_confidence * 100)}%
               </Text>
             </View>
@@ -375,7 +400,7 @@ export default function ShoutDetailScreen() {
           {/* Accepted by */}
           {shout.status === 'accepted' && shout.accepted_by_id && (
             <View className="bg-brand-primary/10 border border-brand-primary/20 rounded-2xl px-4 py-3">
-              <Text className="text-brand-primary text-sm font-semibold text-center">
+              <Text className="text-sm font-semibold text-center" style={{ color: BLUE[tone] }}>
                 Someone in your circle accepted this shout-out
               </Text>
             </View>
@@ -384,7 +409,7 @@ export default function ShoutDetailScreen() {
           {/* Completed */}
           {shout.status === 'completed' && (
             <View className="bg-green-500/10 border border-green-500/20 rounded-2xl px-4 py-3">
-              <Text className="text-green-500 text-sm font-semibold text-center">
+              <Text className="text-sm font-semibold text-center" style={{ color: GREEN[tone] }}>
                 This shout-out has been completed
               </Text>
             </View>

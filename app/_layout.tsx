@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Text, TextInput } from 'react-native';
+import { vars } from 'nativewind';
 import {
   useFonts,
   Inter_400Regular,
@@ -15,6 +16,12 @@ import {
 import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { useAuth } from '../src/hooks';
 import { useTheme } from '../src/hooks/useTheme';
+import { tailwindColorVars } from '../src/theme';
+
+const THEME_VARS = {
+  dark: vars(tailwindColorVars.dark),
+  light: vars(tailwindColorVars.light),
+};
 
 SplashScreen.preventAutoHideAsync();
 
@@ -24,7 +31,7 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const { isInitialized } = useAuth();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const [fontsLoaded, fontError] = useFonts({
     Inter: Inter_400Regular,
     'Inter-Medium': Inter_500Medium,
@@ -47,7 +54,8 @@ export default function RootLayout() {
   if (!fontsReady) return null;
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    // THEME_VARS makes the surface-* / text-* Tailwind classes follow the theme.
+    <GestureHandlerRootView style={[{ flex: 1 }, isDark ? THEME_VARS.dark : THEME_VARS.light]}>
       <StatusBar style={colors.statusBar} />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(auth)" />
