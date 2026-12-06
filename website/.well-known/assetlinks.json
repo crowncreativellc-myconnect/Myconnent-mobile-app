@@ -3,9 +3,9 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.myconnect.app",
+      "package_name": "com.mykonnect.app",
       "sha256_cert_fingerprints": [
-        "E0:E4:3B:6A:21:74:BB:CA:BF:B8:76:EF:52:9C:DD:0C:8D:EA:83:E4:03:D7:A6:A8:A7:5C:3F:7E:98:1E:8F:B5"
+        "75:09:33:6D:77:3C:21:33:96:75:CD:0C:13:E2:CA:6F:CB:24:B8:E3:CE:55:91:7C:F7:02:1D:9E:17:29:46:5C"
       ]
     }
   }
