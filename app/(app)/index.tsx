@@ -22,7 +22,7 @@ import { useSession } from '../../src/hooks/useSession';
 import { useShouts } from '../../src/hooks/useShouts';
 import { useShoutStore } from '../../src/store/shoutStore';
 import { useReduceMotion } from '../../src/utils';
-import { Logo } from '../../src/components/Logo';
+import { Logo, LOGO_COLORS } from '../../src/components/Logo';
 import { brand } from '../../src/theme';
 import { ShoutIcon } from '../../src/components/ShoutIcon';
 import { useTheme } from '../../src/hooks/useTheme';
@@ -408,7 +408,7 @@ export default function HomeScreen() {
         </BlurView>
       </View>
 
-      {/* Konnect FAB — teal fill, navy icon (brand primary) */}
+      {/* Konnect FAB — brand blue fill, white bubbles (MyKonnect logo) */}
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel="New shout-out"
@@ -419,10 +419,10 @@ export default function HomeScreen() {
           width: 64,
           height: 64,
           borderRadius: 32,
-          backgroundColor: brand.teal,
+          backgroundColor: LOGO_COLORS.light.left,
           alignItems: 'center',
           justifyContent: 'center',
-          shadowColor: brand.teal,
+          shadowColor: LOGO_COLORS.light.left,
           shadowOffset: { width: 0, height: 6 },
           shadowOpacity: 0.35,
           shadowRadius: 16,
@@ -431,7 +431,7 @@ export default function HomeScreen() {
         onPress={() => router.push('/(app)/shout')}
         activeOpacity={0.85}
       >
-        <ShoutIcon size={34} color={brand.navy} />
+        <ShoutIcon size={34} color={brand.white} />
       </TouchableOpacity>
     </View>
   );
