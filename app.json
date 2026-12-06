@@ -11,7 +11,7 @@
     ],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.myconnect.app",
+      "bundleIdentifier": "com.mykonnect.app",
       "buildNumber": "1",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "MyKonnect uses your photo library for profile pictures.",
@@ -33,7 +33,7 @@
         "monochromeImage": "./assets/adaptive-icon-monochrome.png",
         "backgroundColor": "#2563EB"
       },
-      "package": "com.myconnect.app",
+      "package": "com.mykonnect.app",
       "versionCode": 1,
       "permissions": [
         "READ_CONTACTS",
