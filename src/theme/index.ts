@@ -40,7 +40,7 @@ export interface ThemeColors {
 
 // ─── Brand tokens ─────────────────────────────────────────────────────────────
 // Source: assets/brand/mykonnect-button-styles.svg.
-// Teal is light: use it for fills and the logo rings, never for text or thin
+// Teal is light: use it for fills, never for text or thin
 // lines on light backgrounds.
 export const brand = {
   navy: '#0B1630',

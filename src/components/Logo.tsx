@@ -1,57 +1,69 @@
 import { View, Text } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { G, Path } from 'react-native-svg';
 import { useTheme } from '../hooks/useTheme';
-import { brand } from '../theme';
-import { WORDMARK_PATH } from './logoPaths';
+import {
+  BUBBLE_LEFT_PATH,
+  BUBBLE_RIGHT_PATH,
+  WORD_MY_PATH,
+  WORD_KONNECT_PATH,
+} from './logoPaths';
 
-// Brand source: assets/brand/mykonnect-logo-on-{dark,light}.svg and
-// mykonnect-mark.svg. Two interlocking rings: teal always, the second ring
-// and the wordmark are white on dark screens and navy on light screens.
+// Brand source: MyKonnect-Brand-Kit/logo/svg ("Talk & Shake"). Two
+// overlapping speech bubbles, blue and teal, with the MyKonnect wordmark.
+// Light screens use the colour version; dark screens use the kit's
+// "for dark backgrounds" version (lighter bubbles, white wordmark).
 
-/** Ring geometry in the brand logo's 1023×208 space (r 56, stroke 16). */
-const RING_R = 56;
-const RING_STROKE = 16;
-const TEAL_CX = 80;
-const SECOND_CX = 128;
-const RING_CY = 104;
+export const LOGO_COLORS = {
+  light: { left: '#2563EB', right: '#0D9488', ink: '#0F172A' },
+  dark: { left: '#60A5FA', right: '#2DD4BF', ink: '#FFFFFF' },
+} as const;
 
-// Cropped to the rings incl. stroke: x 16→192, y 40→168.
-const MARK_VIEWBOX = { x: 16, y: 40, w: 176, h: 128 };
-// Rings + wordmark: x 16→1010, y 40→180.
-const LOCKUP_VIEWBOX = { x: 16, y: 40, w: 994, h: 140 };
+/** Bubbles in their 120×120 space, cropped to the strokes (stroke 9). */
+const MARK_VIEWBOX = { x: 9, y: 13, w: 102, h: 94 };
+/** Bubbles + wordmark in the wordmark's 537×120 space, cropped to the artwork. */
+const LOCKUP_VIEWBOX = { x: 15, y: 19, w: 508, h: 82 };
 
-function useInk() {
-  const { colors } = useTheme();
-  return colors.isDark ? brand.white : brand.navy;
+function useLogoColors() {
+  const { isDark } = useTheme();
+  return isDark ? LOGO_COLORS.dark : LOGO_COLORS.light;
 }
 
-function Rings({ ink }: { ink: string }) {
+function Bubbles({ left, right }: { left: string; right: string }) {
   return (
     <>
-      <Circle cx={TEAL_CX} cy={RING_CY} r={RING_R} fill="none" stroke={brand.teal} strokeWidth={RING_STROKE} />
-      <Circle cx={SECOND_CX} cy={RING_CY} r={RING_R} fill="none" stroke={ink} strokeWidth={RING_STROKE} />
+      <Path d={BUBBLE_LEFT_PATH} stroke={left} />
+      <Path d={BUBBLE_RIGHT_PATH} stroke={right} />
     </>
   );
 }
+
+const STROKE = {
+  fill: 'none',
+  strokeWidth: 9,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+} as const;
 
 interface LogoMarkProps {
   /** Width in points; height follows the mark's aspect ratio. */
   size?: number;
 }
 
-/** The two-ring mark on its own. */
+/** The two-bubble mark on its own. */
 export function LogoMark({ size = 40 }: LogoMarkProps) {
-  const ink = useInk();
+  const c = useLogoColors();
   const { x, y, w, h } = MARK_VIEWBOX;
   return (
     <Svg width={size} height={(size * h) / w} viewBox={`${x} ${y} ${w} ${h}`} accessibilityLabel="MyKonnect">
-      <Rings ink={ink} />
+      <G {...STROKE}>
+        <Bubbles left={c.left} right={c.right} />
+      </G>
     </Svg>
   );
 }
 
 interface LogoProps {
-  /** 'full' = lockup + tagline, 'compact' = rings + wordmark, 'mark' = rings only */
+  /** 'full' = lockup + tagline, 'compact' = bubbles + wordmark, 'mark' = bubbles only */
   variant?: 'full' | 'compact' | 'mark';
   size?: 'sm' | 'md' | 'lg';
 }
@@ -60,7 +72,7 @@ interface LogoProps {
 const HEIGHTS = { sm: 24, md: 32, lg: 44 } as const;
 
 export function Logo({ variant = 'compact', size = 'md' }: LogoProps) {
-  const ink = useInk();
+  const c = useLogoColors();
   const { colors } = useTheme();
   const height = HEIGHTS[size];
 
@@ -72,8 +84,13 @@ export function Logo({ variant = 'compact', size = 'md' }: LogoProps) {
   return (
     <View style={{ alignItems: 'center', gap: 10 }} accessible accessibilityRole="image" accessibilityLabel="MyKonnect">
       <Svg width={(height * w) / h} height={height} viewBox={`${x} ${y} ${w} ${h}`}>
-        <Rings ink={ink} />
-        <Path d={WORDMARK_PATH} fill={ink} />
+        <G transform="translate(8 8) scale(0.8666666666666667)" {...STROKE}>
+          <Bubbles left={c.left} right={c.right} />
+        </G>
+        <G fill={c.ink} transform="translate(136 85.2)">
+          <Path d={WORD_MY_PATH} />
+          <Path d={WORD_KONNECT_PATH} transform="translate(104.9 0)" />
+        </G>
       </Svg>
       {variant === 'full' && (
         <Text
