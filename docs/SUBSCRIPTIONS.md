@@ -55,7 +55,7 @@ Prices live in App Store Connect only; the app shows whatever the store returns.
 6. Users and Access → Sandbox → add tester accounts.
 
 ### 2. RevenueCat (app.revenuecat.com)
-1. Create project **MyKonnect** → add an App Store app, bundle id `com.myconnect.app`,
+1. Create project **MyKonnect** → add an App Store app, bundle id `com.mykonnect.app`,
    upload the In-App Purchase key (`.p8`, key id, issuer id).
 2. Products → import both products.
 3. Entitlements → create **`premium`** and attach both products. (Create
