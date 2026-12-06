@@ -7,3 +7,15 @@
     font-family: Inter;
   }
 }
+
+/* Defaults for the theme-aware colours (dark palette). app/_layout.tsx
+   overrides them with vars() for the current light/dark mode. */
+:root {
+  --surface: 10 14 39;
+  --surface-card: 20 24 50;
+  --surface-elevated: 30 36 71;
+  --surface-border: 42 48 96;
+  --text-primary: 241 245 255;
+  --text-secondary: 136 146 176;
+  --text-muted: 74 85 120;
+}

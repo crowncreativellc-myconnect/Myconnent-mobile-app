@@ -15,16 +15,18 @@ module.exports = {
           warn: '#F59E0B',
           danger: '#EF4444',
         },
+        // Theme-aware: values come from CSS variables set in app/_layout.tsx
+        // (tailwindColorVars in src/theme). global.css has dark defaults.
         surface: {
-          DEFAULT: '#0A0E27',
-          card: '#141832',
-          elevated: '#1E2447',
-          border: '#2A3060',
+          DEFAULT: 'rgb(var(--surface) / <alpha-value>)',
+          card: 'rgb(var(--surface-card) / <alpha-value>)',
+          elevated: 'rgb(var(--surface-elevated) / <alpha-value>)',
+          border: 'rgb(var(--surface-border) / <alpha-value>)',
         },
         text: {
-          primary: '#F1F5FF',
-          secondary: '#8892B0',
-          muted: '#4A5578',
+          primary: 'rgb(var(--text-primary) / <alpha-value>)',
+          secondary: 'rgb(var(--text-secondary) / <alpha-value>)',
+          muted: 'rgb(var(--text-muted) / <alpha-value>)',
         },
         navy: '#0B1630',
         teal: '#5EE0C1',

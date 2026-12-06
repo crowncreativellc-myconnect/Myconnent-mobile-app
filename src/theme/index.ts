@@ -139,3 +139,35 @@ export const lightColors: ThemeColors = {
   isDark: false,
   statusBar: 'dark',
 };
+
+// ─── Tailwind colour variables ────────────────────────────────────────────────
+// The `surface-*` and `text-*` Tailwind classes read these CSS variables (see
+// tailwind.config.js), so screens styled with classNames follow light/dark
+// mode like the ones using useTheme(). Values are "R G B" so opacity modifiers
+// such as bg-surface/80 keep working. Dark keeps the original Tailwind palette.
+
+function rgbChannels(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
+}
+
+export const tailwindColorVars = {
+  dark: {
+    '--surface': rgbChannels('#0A0E27'),
+    '--surface-card': rgbChannels('#141832'),
+    '--surface-elevated': rgbChannels('#1E2447'),
+    '--surface-border': rgbChannels('#2A3060'),
+    '--text-primary': rgbChannels('#F1F5FF'),
+    '--text-secondary': rgbChannels('#8892B0'),
+    '--text-muted': rgbChannels('#4A5578'),
+  },
+  light: {
+    '--surface': rgbChannels(lightColors.bg),
+    '--surface-card': rgbChannels(lightColors.bgCard),
+    '--surface-elevated': rgbChannels(lightColors.bgElevated),
+    '--surface-border': rgbChannels(lightColors.border),
+    '--text-primary': rgbChannels(lightColors.textPrimary),
+    '--text-secondary': rgbChannels(lightColors.textSecondary),
+    '--text-muted': rgbChannels(lightColors.textMuted),
+  },
+} as const;
